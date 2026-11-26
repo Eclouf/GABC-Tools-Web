@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gabc-tools — Éditeur</title>
+<link rel="icon" type="image/svg+xml" href="assets/img/logo.svg">
+<link rel="stylesheet" href="assets/vendor/codemirror/codemirror.min.css?v=15">
+<link rel="stylesheet" href="assets/css/gabc-themes.css?v=15">
+<link rel="stylesheet" href="assets/css/style.css?v=16">
+</head>
+<body class="editor-page">
+
+<header class="ed-header">
+  <a href="index.html" class="btn small" title="Retour à la présentation">← Accueil</a>
+  <div>
+    <div class="ed-title">Éditeur de source</div>
+    <div class="ed-subtitle">gabc-tools · .gabc / .tex</div>
+  </div>
+  <div class="spacer"></div>
+  <div class="ed-nav">
+    <button class="btn small" id="nav-prev" title="Fichier précédent">&lt;</button>
+    <select id="nav-files" title="Fichiers du dossier"><option value="">—</option></select>
+    <button class="btn small" id="nav-next" title="Fichier suivant">&gt;</button>
+  </div>
+</header>
+
+<div class="beta-banner">Version bêta β — l'éditeur en ligne est en cours de développement : vos fichiers restent sur votre machine, mais des bugs sont possibles.</div>
+
+<div class="ed-toolbar">
+  <button class="btn" id="btn-new" title="Nouveau fichier .gabc">Nouveau</button>
+  <button class="btn" id="btn-open" title="Ouvrir un fichier .gabc/.tex">Ouvrir…</button>
+  <button class="btn" id="btn-opendir" title="Ouvrir un dossier de partitions">Dossier…</button>
+  <span class="spacer"></span>
+  <button class="btn" id="btn-clean" title="Nettoyer le GABC (CleanGABC)">Nettoyer</button>
+  <button class="btn" id="btn-preview" title="Afficher/masquer l'aperçu du score">Aperçu</button>
+  <button class="btn" id="btn-symbols" title="Palette de symboles GABC">Symboles</button>
+  <label for="style-select">Style :</label>
+  <select id="style-select">
+    <option value="gabc-classic">Classique</option>
+    <option value="gabc-vscodedark">VS Code Dark+</option>
+    <option value="gabc-monokai">Monokai</option>
+    <option value="gabc-solarized">Solarized Dark</option>
+  </select>
+  <span class="spacer"></span>
+  <button class="btn" id="btn-json" title="Importer/exporter le JSON de paramètres (Typo.json)">JSON…</button>
+  <button class="btn primary" id="btn-save" title="Enregistrer le fichier">Enregistrer</button>
+</div>
+
+<div class="ed-body">
+
+  <!-- Palette de symboles -->
+  <aside class="palette" id="palette">
+    <div class="pal-head">
+      <div class="pal-title">Symboles GABC</div>
+      <input type="text" class="neume-input" id="neume-input"
+             placeholder="Notes du neume (a–m)"
+             title="Lettres de notes (a a m) utilisées par les neumes complexes : remplies automatiquement depuis le curseur, modifiables.">
+    </div>
+    <div class="pal-scroll" id="pal-sections"></div>
+    <div class="pal-help">
+      <button class="btn small" id="btn-help" style="width:100%">Aide symboles</button>
+      <a class="btn small" href="aide.html" target="_blank" rel="noopener"
+         style="width:100%;display:block;text-align:center;margin-top:6px">Référence complète ↗</a>
+    </div>
+  </aside>
+
+  <!-- Editeur -->
+  <div class="editor-pane">
+    <div class="cm-editor-host" id="editor-host"></div>
+  </div>
+
+  <!-- Apercu + parametres -->
+  <aside class="preview-pane" id="preview-pane">
+    <div class="preview-resizer" id="preview-resizer" title="Glisser pour redimensionner"></div>
+    <div class="preview-head">
+      <span class="title">Aperçu en direct</span>
+      <button class="btn small" id="btn-params" title="Paramètres de l'aperçu">Paramètres…</button>
+      <button class="icon-btn" id="btn-preview-close" title="Masquer l'aperçu">✕</button>
+    </div>
+    <div class="preview-export">
+      <label for="export-format">Export :</label>
+      <select id="export-format"></select>
+      <button class="btn small" id="btn-exp-svg" title="Télécharger le score en SVG">SVG</button>
+      <button class="btn small" id="btn-exp-png" title="Télécharger le score en PNG">PNG</button>
+      <button class="btn small" id="btn-exp-jpg" title="Télécharger le score en JPEG">JPEG</button>
+    </div>
+    <div id="chant"><div class="hint">Aperçu en direct — le score est rendu dès que vous tapez.</div></div>
+    <div class="params-pane" id="params-pane"></div>
+  </aside>
+
+</div>
+
+<footer class="ed-status">
+  <span id="status-msg">Prêt</span>
+  <span class="spacer" style="flex:1"></span>
+  <span id="status-file"></span>
+  <span id="status-mod" class="dirty"></span>
+</footer>
+
+<!-- Modale d'aide symboles -->
+<div class="modal-overlay" id="help-modal" style="display:none">
+  <div class="modal" style="width:min(720px,92vw)">
+    <h3>Aide — Symboles GABC</h3>
+    <div class="modal-body" style="max-height:65vh;overflow:auto">
+      <p style="color:var(--text-dim);font-size:12px">
+        Référence des symboles GABC utilisables dans la partition.
+        Les icônes sont des rendus vectoriels (ExSurge).
+      </p>
+      <div class="help-grid" id="help-grid"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="help-close">Fermer</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modale generique (saisie / choix) pour le nettoyage GABC et JSON -->
+<div class="modal-overlay" id="prompt-modal" style="display:none">
+  <div class="modal">
+    <h3 id="prompt-title">Information requise</h3>
+    <div class="modal-body" id="prompt-body"></div>
+    <div id="prompt-input-zone"></div>
+    <div class="modal-actions">
+      <button class="btn" id="prompt-cancel">Annuler</button>
+      <button class="btn primary" id="prompt-ok">OK</button>
+    </div>
+  </div>
+</div>
+
+<!-- Import JSON (input file cache) -->
+<input type="file" id="file-input" accept=".gabc,.tex,.json" style="display:none">
+<input type="file" id="dir-input" webkitdirectory style="display:none">
+
+<script src="assets/vendor/exsurge.min.js?v=15"></script>
+<script src="assets/vendor/codemirror/codemirror.min.js?v=15"></script>
+<script src="assets/js/gabc-mode.js?v=15"></script>
+<script src="assets/js/preview.js?v=15"></script>
+<script src="assets/js/palette-data.js?v=15"></script>
+<script src="assets/js/params-data.js?v=15"></script>
+<script src="assets/js/cleaner.js?v=15"></script>
+<script src="assets/js/editor.js?v=15"></script>
+</body>
+</html>

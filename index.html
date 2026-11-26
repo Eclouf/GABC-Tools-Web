@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gabc-tools — Partitions grégoriennes depuis le navigateur</title>
+<meta name="description" content="gabc-tools : outils de gestion de fichiers .gabc et création de partitions grégoriennes. Éditeur en ligne avec aperçu SVG en direct.">
+<link rel="icon" type="image/svg+xml" href="assets/img/logo.svg">
+<link rel="stylesheet" href="assets/css/style.css?v=16">
+</head>
+<body>
+
+<nav class="topnav" id="topnav">
+  <a class="brand" href="#top"><img src="assets/img/logo.svg" alt=""><span>gabc-tools</span></a>
+  <nav>
+    <a href="editor.html">Éditeur</a>
+    <a href="aide.html">Référence GABC</a>
+    <a href="faq.html">FAQ</a>
+    <a href="https://github.com/Eclouf/GABC-Tools-Web" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+</nav>
+
+<header class="hero" id="top">
+  <img class="logo" src="assets/img/logo.svg" alt="Logo gabc-tools">
+  <h1>gabc-tools</h1>
+  <p class="tagline">
+    Outils de gestion de fichiers <strong>.gabc</strong> et création de
+    <strong>partitions grégoriennes</strong>. Écrivez votre notation GABC,
+    visualisez le score en direct et exportez-le — le tout dans le navigateur.
+  </p>
+  <div class="cta-row">
+    <a class="btn primary" href="editor.html" style="font-size:15px;padding:12px 28px">Ouvrir l'éditeur</a>
+    <a class="btn" href="https://github.com/Eclouf/GABC-Tools-Web" target="_blank" rel="noopener">Voir le projet</a>
+  </div>
+</header>
+
+<main class="container">
+
+  <section class="section">
+    <h2>Du GABC au PDF, en trois étapes</h2>
+    <p class="section-sub">
+      Le pipeline desktop complet : <em>gabc-tools</em> compose un fichier
+      LaTeX, compilé par LuaLaTeX + GregorioTeX en partition prête à l'impression.
+    </p>
+    <div class="pipeline">
+      <span class="step">Fichier .gabc</span>
+      <span class="arrow">→</span>
+      <span class="step">Nettoyage & paramètres JSON</span>
+      <span class="arrow">→</span>
+      <span class="step">LaTeX (gregoriotex) / ExSurge</span>
+      <span class="arrow">→</span>
+      <span class="step">PDF / image</span>
+    </div>
+    <p style="color:var(--text-dim);text-align:center;max-width:640px;margin:0 auto">
+      Dans le navigateur, l'aperçu en direct utilise
+      <strong>ExSurge</strong> — le même moteur de rendu SVG que la version
+      desktop — pour afficher le score pendant que vous écrivez.
+    </p>
+  </section>
+
+  <section class="section">
+    <h2>Fonctionnalités</h2>
+    <p class="section-sub">L'éditeur web reproduit l'interface de l'application de bureau.</p>
+    <div class="features">
+      <div class="feature">
+        <h3>Éditeur de source</h3>
+        <p>Coloration syntaxique GABC et TeX (4 thèmes), numéros de ligne,
+        annulation, champs de saisie — comme la fenêtre « Éditeur… » de PySide6.</p>
+      </div>
+      <div class="feature">
+        <h3>Palette de symboles</h3>
+        <p>Neumes, clefs, barres, altérations, annotations et balises GABC
+        insérés d'un clic, avec les icônes rendues par ExSurge.</p>
+      </div>
+      <div class="feature">
+        <h3>Aperçu en direct</h3>
+        <p>Le score se re-rend ~400 ms après chaque frappe, avec les paramètres
+        de votre fichier <code>Typo.json</code> (polices, tailles, couleurs).</p>
+      </div>
+      <div class="feature">
+        <h3>Polices système</h3>
+        <p>Choisissez les polices installées sur votre machine pour les paroles,
+        annotations, accords et lettrine — détectées automatiquement.</p>
+      </div>
+      <div class="feature">
+        <h3>Nettoyage GABC</h3>
+        <p>Le nettoyage automatique de l'en-tête (office-part, annotations,
+        mode…) porté au navigateur, avec les mêmes tables de correspondance.</p>
+      </div>
+      <div class="feature">
+        <h3>Export SVG / PNG / JPEG</h3>
+        <p>Exportez le rendu avec le format de page de votre choix :
+        taille automatique, A4 ou Letter, portrait ou paysage.</p>
+      </div>
+      <div class="feature">
+        <h3>Paramètres JSON</h3>
+        <p>Le fichier <code>Typo.json</code> de paramètres (tailles, polices,
+        couleurs, espacement) est lu, modifiable et exportable.</p>
+      </div>
+      <div class="feature">
+        <h3>Navigation par dossier</h3>
+        <p>Ouvrez un dossier de partitions : les fichiers .gabc/.tex sont
+        listés et navigables, comme dans la version bureau.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>L'application de bureau</h2>
+    <p class="section-sub">
+      gabc-tools existe aussi en application Python/PySide6 pour Windows,
+      macOS et Linux. Contrairement à la version en ligne, elle peut
+      <strong>compiler la partition en LaTeX puis en PDF</strong>
+      (LuaLaTeX + GregorioTeX embarqués) et traiter des dossiers entiers
+      en ligne de commande.
+    </p>
+    <div class="shot-rows">
+      <div class="shot-row">
+        <figure class="shot">
+          <img src="assets/screenshots/principale.PNG" alt="Fenêtre principale de gabc-tools">
+        </figure>
+        <div class="shot-text">
+          <h3>Fenêtre principale</h3>
+          <p>Choix des opérations (nettoyage GABC, compilation PDF, génération
+          .tex, formatage des psaumes), journal d'exécution et visionneuse
+          de partitions — par fichier ou par dossier entier.</p>
+        </div>
+      </div>
+      <div class="shot-row flip">
+        <figure class="shot">
+          <img src="assets/screenshots/editeur.PNG" alt="Éditeur de source gabc-tools">
+        </figure>
+        <div class="shot-text">
+          <h3>Éditeur de source</h3>
+          <p>Palette de symboles, coloration GABC et aperçu du score en direct :
+          la même interface que l'éditeur en ligne de ce site.</p>
+        </div>
+      </div>
+      <div class="shot-row">
+        <figure class="shot">
+          <img src="assets/screenshots/aide.PNG" alt="Aide symboles GABC">
+        </figure>
+        <div class="shot-text">
+          <h3>Aide symboles</h3>
+          <p>Référence illustrée de tous les symboles GABC utilisables dans
+          une partition grégorienne.</p>
+        </div>
+      </div>
+    </div>
+    <p style="color:var(--text-dim);text-align:center;max-width:640px;margin:18px auto 0">
+      L'éditeur en ligne ci-dessus couvre l'écriture et l'aperçu ;
+      pour la <strong>compilation PDF</strong>, utilisez la version bureau
+      ou la ligne de commande <code>gabc-tools -P partition.gabc</code>.
+    </p>
+  </section>
+
+  <section class="section">
+    <h2>Technologies</h2>
+    <p class="section-sub">
+      Deux versions, deux stacks : ce site est 100 % statique ; l'application
+      bureau ajoute la chaîne de compilation PDF.
+    </p>
+
+    <h3 class="tech-group-title">Version web — ce site</h3>
+    <div class="tech-list">
+      <span class="tech-chip"><b>ExSurge</b> — rendu SVG des neumes</span>
+      <span class="tech-chip"><b>CodeMirror 5</b> — éditeur de texte</span>
+      <span class="tech-chip"><b>HTML / CSS / JS</b> — site statique, sans backend</span>
+      <span class="tech-chip"><b>File System Access API</b> — fichiers locaux</span>
+      <span class="tech-chip"><b>Google Fonts</b> — EB Garamond, IM Fell English</span>
+    </div>
+
+    <h3 class="tech-group-title">Version bureau — application desktop</h3>
+    <div class="tech-list">
+      <span class="tech-chip"><b>Python + PySide6</b> — interface (LGPL)</span>
+      <span class="tech-chip"><b>LuaLaTeX + GregorioTeX</b> — compilation PDF (GPL)</span>
+      <span class="tech-chip"><b>TinyTeX</b> — moteur TeX embarqué</span>
+      <span class="tech-chip"><b>ExSurge</b> — aperçu SVG dans l'éditeur</span>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Crédits &amp; licences</h2>
+    <p class="section-sub">gabc-tools s'appuie sur des logiciels libres.</p>
+    <div class="credits">
+      <div class="credit">
+        <b>ExSurge</b>
+        <span>rendu des neumes en SVG — Fr. Matthew Spencer, OSJ &amp; Benjamin Bloomfield · <a href="assets/vendor/LICENSE-exsurge.txt" target="_blank" rel="noopener">licence MIT</a></span>
+      </div>
+      <div class="credit">
+        <b>CodeMirror</b>
+        <span>éditeur de texte — Marijn Haverbeke · <a href="assets/vendor/codemirror/LICENSE.txt" target="_blank" rel="noopener">licence MIT</a></span>
+      </div>
+      <div class="credit">
+        <b>GregorioTeX</b>
+        <span>moteur de gravure gregorien — projet Gregorio · licence GPL</span>
+      </div>
+      <div class="credit">
+        <b>LuaLaTeX / TinyTeX</b>
+        <span>moteur de compilation TeX — TeX Live</span>
+      </div>
+      <div class="credit">
+        <b>PySide6</b>
+        <span>interface de l'application bureau — The Qt Company · licence LGPL</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" style="text-align:center">
+    <h2>Prêt à écrire votre partition ?</h2>
+    <p class="section-sub" style="margin-left:auto;margin-right:auto">
+      L'éditeur s'ouvre directement dans le navigateur — vos fichiers restent
+      sur votre machine.
+    </p>
+    <a class="btn primary" href="editor.html" style="font-size:15px;padding:12px 28px">Ouvrir l'éditeur</a>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <p>
+    <a href="editor.html">Éditeur</a> ·
+    <a href="aide.html">Référence GABC</a> ·
+    <a href="faq.html">FAQ</a> ·
+    <a href="https://github.com/Eclouf/GABC-Tools-Web" target="_blank" rel="noopener">GitHub</a>
+  </p>
+  <p>
+    gabc-tools — Version d'Éclouf ·
+    <a href="https://github.com/Eclouf/GABC-Tools-Web" target="_blank" rel="noopener">github.com/Eclouf/GABC-Tools-Web</a><br>
+    Outils de gestion de fichiers .gabc et création de partitions
+    grégoriennes · Logiciel libre sous <a href="LICENSE">licence GPLv3+</a>
+  </p>
+</footer>
+
+<!-- Visionneuse plein ecran pour les captures -->
+<div class="lightbox" id="lightbox">
+  <button class="lb-close" id="lb-close" title="Fermer (Échap)">×</button>
+  <img id="lightbox-img" alt="Capture agrandie">
+</div>
+
+<script>
+(function () {
+  // Barre de navigation : visible apres ~120px de scroll
+  var topnav = document.getElementById('topnav');
+  var ticking = false;
+  function onScroll() {
+    if (!ticking) {
+      requestAnimationFrame(function () {
+        topnav.classList.toggle('visible', window.scrollY > 120);
+        ticking = false;
+      });
+      ticking = true;
+    }
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+
+  var lb = document.getElementById('lightbox');
+  var img = document.getElementById('lightbox-img');
+  document.querySelectorAll('.shot img').forEach(function (im) {
+    im.addEventListener('click', function () {
+      img.src = im.src;
+      img.alt = im.alt || 'Capture agrandie';
+      lb.classList.add('open');
+    });
+  });
+  function close() { lb.classList.remove('open'); }
+  lb.addEventListener('click', function (e) {
+    if (e.target !== img) close();
+  });
+  document.getElementById('lb-close').addEventListener('click', close);
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') close();
+  });
+})();
+</script>
+
+</body>
+</html>

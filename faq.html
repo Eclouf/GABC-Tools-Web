@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FAQ — gabc-tools</title>
+<meta name="description" content="Questions fréquentes sur l'éditeur en ligne gabc-tools : fichiers locaux, exports, polices, paramètres, version bureau.">
+<link rel="icon" type="image/svg+xml" href="assets/img/logo.svg">
+<link rel="stylesheet" href="assets/css/style.css?v=16">
+<style>
+  .faq-list { max-width: 780px; margin: 0 auto; }
+  .faq-item {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; margin-bottom: 10px; overflow: hidden;
+  }
+  .faq-item summary {
+    cursor: pointer; padding: 14px 18px; font-weight: 600; font-size: 14.5px;
+    list-style: none; display: flex; align-items: center; gap: 10px;
+    transition: background .15s ease;
+  }
+  .faq-item summary::-webkit-details-marker { display: none; }
+  .faq-item summary::before {
+    content: '▸'; color: var(--accent); font-size: 12px;
+    transition: transform .15s ease; flex: none;
+  }
+  .faq-item[open] summary::before { transform: rotate(90deg); }
+  .faq-item summary:hover { background: var(--surface-2); }
+  .faq-item .faq-body {
+    padding: 4px 18px 16px 44px; color: var(--text-dim); font-size: 13.5px;
+    line-height: 1.65;
+  }
+  .faq-item .faq-body code {
+    background: var(--surface-2); border-radius: 4px; padding: 1px 5px;
+    font-family: Consolas, monospace; font-size: 12.5px; color: var(--accent);
+  }
+  .faq-item .faq-body a { color: var(--accent); }
+</style>
+</head>
+<body>
+
+<header class="ed-header">
+  <a href="index.html" class="btn small" title="Retour à la présentation">← Accueil</a>
+  <div>
+    <div class="ed-title">FAQ</div>
+    <div class="ed-subtitle">Questions fréquentes sur l'éditeur en ligne</div>
+  </div>
+  <div class="spacer"></div>
+  <div class="ed-nav">
+    <a class="btn small" href="editor.html">Éditeur</a>
+    <a class="btn small" href="aide.html">Référence GABC</a>
+  </div>
+</header>
+
+<main class="container">
+
+  <section class="section">
+    <h2>Questions fréquentes</h2>
+    <p class="section-sub">Tout ce qu'il faut savoir sur la version en ligne de gabc-tools.</p>
+
+    <div class="faq-list">
+
+      <details class="faq-item">
+        <summary>Mes fichiers sont-ils envoyés sur un serveur ?</summary>
+        <div class="faq-body">
+          <strong>Non.</strong> L'éditeur est 100 % statique : le code GABC reste
+          dans votre navigateur. L'enregistrement se fait par écriture directe
+          dans le fichier d'origine (File System Access API, Chrome/Edge) ou par
+          simple téléchargement. Rien ne quitte votre machine.
+        </div>
+      </details>
+
+      <details class="faq-item">
+        <summary>Puis-je compiler la partition en PDF depuis le site ?</summary>
+        <div class="faq-body">
+          Non — la compilation LaTeX (LuaLaTeX + GregorioTeX) ne peut pas tourner
+          dans un navigateur. En ligne, vous disposez de l'aperçu SVG en direct
+          et des exports <strong>SVG / PNG / JPEG</strong> (formats A4, Letter,
+          taille automatique, portrait ou paysage). Pour le PDF, utilisez la
+          <a href="https://github.com/Eclouf/GABC-Tools-Web" target="_blank" rel="noopener">version bureau</a>
+          ou la ligne de commande <code>gabc-tools -P partition.gabc</code>.
+        </div>
+      </details>
+
+      <details class="faq-item">
+        <summary>Quelle est la différence entre la version web et la version bureau ?</summary>
+        <div class="faq-body">
+          <strong>Web :</strong> édition, palette de symboles, aperçu SVG en direct,
+          paramètres, nettoyage GABC, exports d'images — sans installation.
+          <strong>Bureau :</strong> tout cela <em>plus</em> la compilation PDF
+          (moteur TeX embarqué), le traitement par dossiers et l'interface
+          PySide6. Les deux partagent le même format <code>Typo.json</code>
+          et la même notation GABC.
+        </div>
+      </details>
+
+      <details class="faq-item">
+        <summary>Comment utiliser les polices de mon ordinateur ?</summary>
+        <div class="faq-body">
+          Dans le panneau <strong>Paramètres</strong>, chaque police propose une
+          liste déroulante alimentée par les polices détectées sur votre système
+          (~200 polices courantes + détection avancée quand le navigateur le
+          permet). Vous pouvez aussi <strong>taper librement</strong> un nom de
+          police. Par défaut, EB Garamond et IM Fell English sont chargées
+          depuis Google Fonts.
+        </div>
+      </details>
+
+      <details class="faq-item">
+        <summary>Où sont gérés les paramètres Typo.json ?</summary>
+        <div class="faq-body">
+          Le fichier <code>Typo.json</code> est recherché dans le dossier du
+          document ouvert. Le bouton <strong>JSON…</strong> permet de
+          l'importer, l'éditer (tous les paramètres, organisés par sections)
+          et l'exporter. Sans fichier, les valeurs par défaut du projet sont
+          utilisées. Attention : certains paramètres ne concernent que la
+          compilation LaTeX bureau — voir <code>docs/SYNTHESE-PARAMETRES.md</code>
+          pour le détail.
+        </div>
+      </details>
+
+      <details class="faq-item">
+        <summary>Comment insérer un neume complexe (plusieurs notes) ?</summary>
+        <div class="faq-body">
+          Tapez les lettres de notes <code>a</code>–<code>m</code> dans le champ
+          <strong>« Notes du neume »</strong> de la palette (ou laissez-le se
+          remplir depuis le curseur), puis cliquez le neume souhaité : les
+          emplacements vides sont remplis automatiquement. La lettre
+          <strong>en majuscule</strong> sert aux signes spéciaux (inclinatorum :
+          boutons G0/G1).
+        </div>
+      </details>
+
+      <details class="faq-item">
+        <summary>Pourquoi l'aperçu ne ressemble-t-il pas exactement au PDF final ?</summary>
+        <div class="faq-body">
+          L'aperçu utilise <strong>ExSurge</strong>, un moteur de rendu SVG
+          proche mais pas identique à GregorioTeX : polices système (et non
+          les polices TeX Change/Clavis), métriques de glyphes légèrement
+          différentes, pas de compilation fine des espacements. C'est un
+          aperçu fidèle pour l'édition, pas un remplacement du PDF.
+        </div>
+      </details>
+
+      <details class="faq-item">
+        <summary>L'éditeur est-il stable ?</summary>
+        <div class="faq-body">
+          La version en ligne est en <strong>bêta</strong> : les fonctions
+          principales (édition, aperçu, exports, nettoyage) sont testées, mais
+          des bugs peuvent subsister — notamment sur les très longs documents
+          ou les <code>Typo.json</code> exotiques. Signalez les problèmes sur
+          le <a href="https://github.com/Eclouf/GABC-Tools-Web" target="_blank" rel="noopener">dépôt GitHub</a>.
+        </div>
+      </details>
+
+      <details class="faq-item">
+        <summary>Où trouver la documentation des symboles GABC ?</summary>
+        <div class="faq-body">
+          La <a href="aide.html">page Référence GABC</a> liste tous les symboles
+          de la palette avec leurs icônes, la structure d'un fichier
+          <code>.gabc</code> et les liens vers la
+          <a href="https://gregorio-project.github.io/gabc/" target="_blank" rel="noopener">documentation officielle</a>,
+          le <a href="https://gregorio-project.github.io/gabc/summary-gabc.pdf" target="_blank" rel="noopener">résumé PDF</a>
+          et <a href="https://gregorio-project.github.io/gregoriotex/" target="_blank" rel="noopener">GregorioTeX</a>.
+          Le bouton <strong>Aide symboles</strong> de l'éditeur ouvre la même
+          référence en modale.
+        </div>
+      </details>
+
+      <details class="faq-item">
+        <summary>Puis-je utiliser gabc-tools en ligne de commande ?</summary>
+        <div class="faq-body">
+          Oui — la version bureau fournit le CLI
+          <code>gabc-tools</code> : nettoyage (<code>-C</code>), compilation
+          (<code>-P</code>), génération TeX (<code>-T</code>), formatage des
+          psaumes (<code>-cp</code>/<code>-gp</code>) et conversion PDF→image
+          (<code>-f</code>), sur un fichier ou un dossier entier.
+        </div>
+      </details>
+
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <p>
+    gabc-tools — Version d'Éclouf ·
+    <a href="https://github.com/Eclouf/GABC-Tools-Web" target="_blank" rel="noopener">github.com/Eclouf/GABC-Tools-Web</a><br>
+    <a href="index.html">Accueil</a> · <a href="editor.html">Éditeur</a> ·
+    <a href="aide.html">Référence GABC</a>
+  </p>
+</footer>
+
+</body>
+</html>

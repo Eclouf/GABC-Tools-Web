@@ -1,0 +1,12 @@
+Captures d'écran pour la page d'accueil (index.html)
+====================================================
+
+Captures de l'application de bureau utilisées dans la section
+« L'application de bureau » :
+
+  principale.PNG  — fenêtre principale (opérations, journal, visionneuse)
+  editeur.PNG     — éditeur de source (palette + code + aperçu)
+  aide.PNG        — aide des symboles GABC
+
+Tant qu'un fichier est absent, la page affiche un encart
+« Capture à ajouter » à la place — rien ne casse.
