@@ -25,6 +25,10 @@ jobs:
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
+        with:
+          # Active GitHub Pages au premier run si ce n'est pas déjà fait
+          # (équivalent de Settings → Pages → Source : GitHub Actions).
+          enablement: true
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
