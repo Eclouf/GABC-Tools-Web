@@ -1,6 +1,6 @@
 /* Éditeur web gabc-tools — orchestration UI.
  * Reproduit SourceEditorDialog : palette symboles, editeur CodeMirror
- * colore, apercu ExSurge en direct, panneau parametres (JSON Typo),
+ * colore, apercu TexSurge en direct, panneau parametres (JSON Typo),
  * nettoyage GABC, aide symboles, import/export de fichiers.
  */
 (function () {
@@ -10,6 +10,7 @@
   var Pal = window.GABCPalette;
   var Prev = window.GABCPreview;
   var Cleaner = window.GABCCleaner;
+  var GB = window.GABCGregobase;
 
   var NEW_GABC_TEMPLATE = "name: ;\ndate: ;\n\nbook: ;\nlanguage: Latin;\n\noffice-part: ;\nannotation:;\nannotation:;\nmode:;\nmode-differentia:;\ncommentary: ;\n\n%%\n";
 
@@ -28,7 +29,6 @@
     fileHandle: null,        // FileSystemFileHandle (écriture possible)
     dirHandle: null,         // FileSystemDirectoryHandle
     dirFiles: [],            // [{name, handle?|file?}]
-    dirIndex: -1,
     paramsFile: null,        // {name, handle?|file?, data}
     paramsCache: {},
     paramsLoaded: false,
@@ -122,19 +122,52 @@
     try { localStorage.removeItem('gabc-draft:' + (name || state.fileName || 'nouveau.gabc')); } catch (e) {}
   }
 
-  /* ================= Apercu ExSurge ================= */
+  // Proposition de restaurer un brouillon local plus recent que le
+  // contenu disque. Retourne true si le brouillon a ete restaure.
+  async function proposeDraft(name, diskText) {
+    var draft = loadDraft(name);
+    if (draft == null || draft === diskText) return false;
+    var r = await showModal({
+      title: 'Brouillon local',
+      body: 'Une version non enregistrée de « ' + name +
+        ' » existe dans ce navigateur. La restaurer ?',
+      buttons: [
+        { label: 'Fichier disque', cls: '', value: 'disk' },
+        { label: 'Brouillon', cls: 'primary', value: 'draft' }
+      ]
+    });
+    if (r !== 'draft') return false;
+    state.suppressChange = true;
+    cm.setValue(draft);
+    state.suppressChange = false;
+    state.dirty = true;
+    refreshStatus();
+    schedulePreview();
+    return true;
+  }
+
+  /* ================= Apercu TexSurge ================= */
 
   var liveTimer = null;
   var previewOpen = false;
 
   function effectiveParams() {
-    var values = Object.assign({}, P.DEFAULT_PARAM, state.paramsCache,
-                               state.paramOverrides);
+    // flattenParams : un JSON « range » par sections (objets
+    // imbriques) ou non formate est aplati en cles plates — les
+    // anciennes cles et les nouvelles cohabitent sans perte.
+    var values = P.flattenParams(Object.assign({}, P.DEFAULT_PARAM,
+                               state.paramsCache, state.paramOverrides));
     // Normalise les booleens saisis en chaines (meme regle que le
     // compositeur Python) pour que l'apercu les interprete bien.
+    //Uniquement pour les cles dont le defaut est booleen : les
+    // chaines "0"/"1" des parametres numeriques (reglages moteur, stafflines…)
+    // ne doivent PAS etre converties, sinon esNum/parseFloat les
+    // ignoreraient. Les cles inconnues du schema gardent leur type.
     Object.keys(values).forEach(function (k) {
       var v = values[k];
-      if (typeof v === 'string' && P.isBoolValue(v) &&
+      var isBoolKey = P.DEFAULT_PARAM[k] !== undefined &&
+        typeof P.DEFAULT_PARAM[k] === 'boolean';
+      if (isBoolKey && typeof v === 'string' && P.isBoolValue(v) &&
           (v.trim().toLowerCase() === 'true' || v.trim().toLowerCase() === 'false' ||
            v.trim() === '1' || v.trim() === '0' ||
            ['yes','no','on','off'].indexOf(v.trim().toLowerCase()) >= 0)) {
@@ -152,7 +185,7 @@
   function pushPreview() {
     if (!previewOpen) return;
     // Un seul rendu a la fois : sur les partitions longues, chaque
-    // layout ExSurge est couteux — on garde seulement la derniere
+    // layout TexSurge est couteux — on garde seulement la derniere
     // version demandee dans la file.
     if (state._pvBusy) { state._pvQueued = true; return; }
     state._pvBusy = true;
@@ -252,6 +285,8 @@
       pane.appendChild(h);
       entries.forEach(function (entry) {
         var key = entry[0], label = entry[1], kind = entry[2];
+        var choices = entry[3] || null;
+        var range = entry[4] || null;
         var row = document.createElement('div');
         row.className = 'param-row';
         var lab = document.createElement('label');
@@ -267,13 +302,31 @@
           w = document.createElement('input');
           w.type = 'text';
           w.setAttribute('list', 'sys-fonts');
-        } else if (kind === 'color') {
+        } else if (kind === 'choice') {
+          // Combo editable : saisie libre + suggestions (comme le
+          // QComboBox editable du bureau).
+          w = document.createElement('input');
+          w.type = 'text';
+          var dlId = 'choice-' + key.replace(/[^a-z0-9]+/gi, '-');
+          var dl = document.createElement('datalist');
+          dl.id = dlId;
+          (choices || []).forEach(function (c) {
+            var o = document.createElement('option');
+            o.value = c;
+            dl.appendChild(o);
+          });
+          document.body.appendChild(dl);
+          w.setAttribute('list', dlId);
+        } else if (kind === 'color' || kind === 'colorline') {
           w = document.createElement('input');
           w.type = 'text';
         } else if (kind === 'int') {
           w = document.createElement('input');
           w.type = 'number';
-          w.min = 8; w.max = 48;
+          // Defaut (0,999) comme le QSpinBox bureau sans plage
+          // explicite ; « staffsize » passe [8,48].
+          w.min = range ? range[0] : 0;
+          w.max = range ? range[1] : 999;
         } else {
           w = document.createElement('input');
           w.type = 'text';
@@ -282,15 +335,23 @@
         w.addEventListener('change', function () { onParamChanged(key, w, kind); });
         row.appendChild(w);
         var sw = null;
-        if (kind === 'color') {
-          // Palette de tons nommes (compatibles CSS et LaTeX/xcolor).
+        if (kind === 'color' || kind === 'colorline') {
+          // Palette de tons nommes (compatables CSS et LaTeX/xcolor) ;
+          // « colorline » est restreint aux couleurs GregorioTeX + ∅.
+          var palette = kind === 'colorline'
+            ? P.LINECOLOR_PALETTE : P.COLOR_PALETTE;
           sw = document.createElement('span');
           sw.className = 'param-swatches';
-          P.COLOR_PRESETS.forEach(function (preset) {
+          palette.forEach(function (preset) {
             var b = document.createElement('button');
             b.type = 'button';
             b.className = 'swatch';
-            b.style.background = preset[1];
+            if (preset[1]) {
+              b.style.background = preset[1];
+            } else {
+              b.textContent = '∅';
+              b.classList.add('swatch-none');
+            }
             b.title = preset[0];
             b.dataset.name = preset[0];
             b.addEventListener('click', function () {
@@ -321,7 +382,9 @@
         }
       });
       dl.innerHTML = all.map(function (f) {
-        return '<option value="' + f.replace(/"/g, '&quot;') + '">';
+        return '<option value="' +
+          String(f).replace(/&/g, '&amp;').replace(/"/g, '&quot;')
+            .replace(/</g, '&lt;') + '">';
       }).join('');
     });
   }
@@ -337,6 +400,17 @@
   function setWidgetValue(key, value) {
     var w = paramWidgets[key];
     if (!w) return;
+    // linecolor accepte des booleens : on les affiche comme des noms
+    // de couleur parlants (True -> ancientRed, False -> « False »).
+    if (w.kind === 'colorline' && value !== undefined && value !== null) {
+      var low = String(value).trim().toLowerCase();
+      if (value === true || ['true','1','yes','on'].indexOf(low) >= 0) {
+        value = 'ancientRed';
+      } else if (value === false ||
+                 ['false','0','no','off',''].indexOf(low) >= 0) {
+        value = 'False';
+      }
+    }
     w.el.value = value == null ? '' : String(value);
     if (w.kind === 'bool') w.el.checked = !!value;
   }
@@ -409,7 +483,7 @@
       var text = await file.text();
       var data = JSON.parse(text);
       if (data && typeof data === 'object' && !Array.isArray(data)) {
-        state.paramsCache = data;
+        state.paramsCache = P.flattenParams(data);
       }
     } catch (e) {
       setStatus('JSON de parametres illisible : ' + e.message);
@@ -417,64 +491,79 @@
     reloadParamWidgets();
   }
 
+  // Cible d'ecriture pour le JSON de parametres, par ordre de
+  // preference : fichier JSON deja connu > Typo.json du dossier
+  // ouvert > choix unique via showSaveFilePicker (le fichier choisi
+  // est memorise dans state.paramsFile et reecrit ensuite sans
+  // redemander). Retourne null si aucune ecriture n'est possible.
+  async function paramsSaveTarget() {
+    if (state.paramsFile && state.paramsFile.handle) {
+      return { name: state.paramsFile.name,
+               handle: state.paramsFile.handle };
+    }
+    if (state.dirHandle) {
+      // Comme le bureau : cree Typo.json si aucun JSON n'existe.
+      var fh = await state.dirHandle.getFileHandle('Typo.json',
+                                                  { create: true });
+      state.paramsFile = { name: 'Typo.json', handle: fh };
+      return { name: 'Typo.json', handle: fh };
+    }
+    if (window.showSaveFilePicker) {
+      try {
+        var h = await showSaveFilePicker({
+          suggestedName: 'Typo.json',
+          types: [{ description: 'Parametres JSON',
+                    accept: { 'application/json': ['.json'] } }]
+        });
+        state.paramsFile = { name: h.name, handle: h };
+        return { name: h.name, handle: h };
+      } catch (e) { return null; } // annule par l'utilisateur
+    }
+    return null;
+  }
+
   async function persistParams() {
     if (!state.paramOverrides || !Object.keys(state.paramOverrides).length) {
       return;
     }
-    if (!state.dirHandle && !state.dirFiles.length) {
-      // Pas de dossier : on ne peut pas ecrire le JSON a cote —
-      // on le propose en telechargement.
+    var target = null;
+    try { target = await paramsSaveTarget(); } catch (e) {}
+    if (!target) {
+      // Fallback input webkitdirectory : pas d'ecriture possible.
       downloadParamsJson();
       state.paramOverrides = {};
+      reloadParamWidgets();
       return;
     }
     try {
       var data = {};
-      if (state.paramsFile) {
-        try {
-          var file = state.paramsFile.handle
-            ? await state.paramsFile.handle.getFile()
-            : state.paramsFile.file;
-          var parsed = JSON.parse(await file.text());
-          if (parsed && typeof parsed === 'object') data = parsed;
-        } catch (e) {}
-      } else {
+      try {
+        var file = await target.handle.getFile();
+        var parsed = JSON.parse(await file.text());
+        if (parsed && typeof parsed === 'object') {
+          data = P.flattenParams(parsed);
+        }
+      } catch (e) {}
+      if (!Object.keys(data).length) {
         data = Object.assign({}, P.DEFAULT_PARAM);
       }
       Object.assign(data, state.paramOverrides);
-      var target = state.paramsFile;
-      var writable = null;
-      if (target && target.handle) {
-        writable = await target.handle.createWritable();
-      } else if (state.dirHandle && !target) {
-        // Comme le bureau : cree Typo.json si aucun JSON n'existe.
-        var fh = await state.dirHandle.getFileHandle('Typo.json',
-                                                    { create: true });
-        writable = await fh.createWritable();
-        data = Object.assign({}, P.DEFAULT_PARAM, data);
-        state.paramsFile = { name: 'Typo.json', handle: fh };
-      } else {
-        // Fallback input webkitdirectory : pas d'ecriture possible.
-        downloadParamsJson(data);
-        state.paramOverrides = {};
-        reloadParamWidgets();
-        return;
-      }
-      await writable.write(JSON.stringify(data, null, 4) + '\n');
+      var writable = await target.handle.createWritable();
+      await writable.write(JSON.stringify(P.orderedParams(data), null, 4) + '\n');
       await writable.close();
       state.paramOverrides = {};
       state.paramsLoaded = false;
       reloadParamWidgets();
-      setStatus('Parametres enregistres dans ' + (target ? target.name : 'Typo.json'));
+      setStatus('Parametres enregistres dans ' + target.name);
     } catch (e) {
       setStatus('Impossible d\'ecrire le JSON : ' + e.message);
     }
   }
 
   function downloadParamsJson(dataOverride) {
-    var data = dataOverride || Object.assign({},
-      P.DEFAULT_PARAM, state.paramsCache, state.paramOverrides);
-    var blob = new Blob([JSON.stringify(data, null, 4) + '\n'],
+    var data = dataOverride || P.orderedParams(Object.assign({},
+      P.DEFAULT_PARAM, state.paramsCache, state.paramOverrides));
+    var blob = new Blob([JSON.stringify(P.orderedParams(data), null, 4) + '\n'],
                         { type: 'application/json' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -490,8 +579,8 @@
   /* ---------- Editeur JSON complet (port JsonParamsDialog) ------ */
 
   function openJsonDialog() {
-    var values = Object.assign({}, P.DEFAULT_PARAM, state.paramsCache,
-                               state.paramOverrides);
+    var values = P.flattenParams(Object.assign({}, P.DEFAULT_PARAM,
+                               state.paramsCache, state.paramOverrides));
     var order = [];
     var seen = {};
     P.PARAM_SECTIONS.forEach(function (sec) {
@@ -524,7 +613,27 @@
       row.appendChild(lab);
       var w;
       var v = values[key];
-      if (P.isBoolValue(v)) {
+      // linecolor : booleen (lignes rouges) OU nom de couleur
+      // (ancientRed/ancientBlue/gregoriocolor) — champ texte,
+      // comme dans JsonParamsDialog cote bureau.
+      var linecolorText = null;
+      if (key === 'linecolor') {
+        var lv = (v === true ||
+          (typeof v === 'string' &&
+           ['true','1','yes','on'].indexOf(v.trim().toLowerCase()) >= 0))
+          ? 'ancientRed'
+          : ((v === false || v === undefined || v === null ||
+              (typeof v === 'string' &&
+               ['false','0','no','off',''].indexOf(v.trim().toLowerCase()) >= 0))
+             ? 'False' : String(v));
+        linecolorText = lv;
+        v = lv;
+      }
+      if (linecolorText !== null) {
+        w = document.createElement('input');
+        w.type = 'text';
+        w.value = linecolorText;
+      } else if (P.isBoolValue(v)) {
         w = document.createElement('input');
         w.type = 'checkbox';
         w.checked = v === true ||
@@ -541,7 +650,11 @@
       }
       row.appendChild(w);
       body.appendChild(row);
-      fields[key] = { el: w, kind: P.isBoolValue(v) ? 'bool' : (P.isFontKey(key) ? 'font' : 'text') };
+      fields[key] = {
+        el: w,
+        kind: linecolorText !== null ? 'text'
+          : (P.isBoolValue(v) ? 'bool' : (P.isFontKey(key) ? 'font' : 'text'))
+      };
     });
 
     showModal({
@@ -561,15 +674,20 @@
         else result[k] = f.el.value;
       });
       if (btn === 'save' || btn === 'download') {
-        // Ecrit dans le fichier JSON du dossier si possible,
-        // sinon telecharge Typo.json.
+        // Ecrit dans le fichier JSON connu / Typo.json du dossier /
+        // fichier choisi une fois (paramsSaveTarget), sinon
+        // telecharge Typo.json.
         (async function () {
-          if (btn === 'save' && state.paramsFile && state.paramsFile.handle) {
+          var target = null;
+          if (btn === 'save') {
+            try { target = await paramsSaveTarget(); } catch (e) {}
+          }
+          if (target) {
             try {
-              var writable = await state.paramsFile.handle.createWritable();
-              await writable.write(JSON.stringify(result, null, 4) + '\n');
+              var writable = await target.handle.createWritable();
+              await writable.write(JSON.stringify(P.orderedParams(result), null, 4) + '\n');
               await writable.close();
-              setStatus('Parametres enregistrés dans ' + state.paramsFile.name);
+              setStatus('Parametres enregistrés dans ' + target.name);
             } catch (e) {
               downloadParamsJson(result);
             }
@@ -710,7 +828,7 @@
   async function guardDirty() {
     if (!state.dirty) return true;
     var r = await confirmDiscard();
-    if (r === 'save') { await saveCurrent(); return true; }
+    if (r === 'save') { return await saveCurrent(); }
     if (r === 'discard') { state.dirty = false; return true; }
     return false;
   }
@@ -748,7 +866,7 @@
     }
     if (sectionTitle === 'Barres') {
       // Barres : icone dediee (traits de hauteurs variables), comme
-      // _bar_icon cote bureau — exsurge ne les isole pas proprement.
+      // _bar_icon cote bureau — TexSurge ne les isole pas proprement.
       return { staticBar: iconText };
     }
     return null;
@@ -814,7 +932,7 @@
       host.appendChild(grid);
     });
 
-    // Rendu des icones exsurge une fois la page d'apercu prete.
+    // Rendu des icones TexSurge une fois la page d'apercu prete.
     requestPaletteIcons();
   }
 
@@ -968,7 +1086,7 @@
 
   function helpJobFor(si, ei, entry, sectionTitle) {
     // Reprend _help_content de source_editor.py : determine le rendu
-    // icone (exsurge / statique / texte) et le code affiche.
+    // icone (TexSurge / statique / texte) et le code affiche.
     var iconText = entry[0], snippet = entry[1], mode = entry[3];
     var code = mode === 'complex' ? iconText : snippet.replace('¦', '');
     var s = null, k = null, staticKind = null;
@@ -1042,7 +1160,7 @@
         item.appendChild(texts);
         itemsDiv.appendChild(item);
 
-        // Icone : statique immediat, exsurge en async.
+        // Icone : statique immediat, TexSurge en async.
         if (info.staticKind === 'dots1' || info.staticKind === 'dots2') {
           var nd = info.staticKind === 'dots1' ? 1 : 2;
           Pal.noteDotsIconDataUrlAsync(nd, function (url) {
@@ -1135,10 +1253,12 @@
     schedulePreview();
   }
 
-  function newFile() {
+  async function newFile() {
     state.fileHandle = null;
-    state.dirIndex = -1;
     applyContent(NEW_GABC_TEMPLATE, 'nouveau.gabc');
+    // Meme regle que l'ouverture : un brouillon « nouveau.gabc »
+    // plus recent que le gabarit est propose.
+    await proposeDraft('nouveau.gabc', NEW_GABC_TEMPLATE);
     setStatus('Nouveau fichier .gabc');
     syncNav();
   }
@@ -1147,52 +1267,26 @@
     var file = await handle.getFile();
     var text = await file.text();
     state.fileHandle = handle;
-    state.dirIndex = state.dirFiles.findIndex(function (f) {
-      return f.handle === handle;
-    });
     applyContent(text, file.name);
-    // Brouillon local plus recent que le fichier ? on le propose.
-    var draft = loadDraft(file.name);
-    if (draft != null && draft !== text) {
-      var r = await showModal({
-        title: 'Brouillon local',
-        body: 'Une version non enregistrée de « ' + file.name +
-          ' » existe dans ce navigateur. La restaurer ?',
-        buttons: [
-          { label: 'Fichier disque', cls: '', value: 'disk' },
-          { label: 'Brouillon', cls: 'primary', value: 'draft' }
-        ]
-      });
-      if (r === 'draft') {
-        state.suppressChange = true;
-        cm.setValue(draft);
-        state.suppressChange = false;
-        state.dirty = true;
-      }
-    }
+    await proposeDraft(file.name, text);
     loadParams();
     setStatus('Ouvert : ' + file.name);
     syncNav();
   }
 
-  function openFileObject(file) {
-    var reader = new FileReader();
-    reader.onload = function () {
-      state.fileHandle = null;
-      state.dirIndex = state.dirFiles.findIndex(function (f) {
-        return f.file === file;
-      });
-      applyContent(String(reader.result), file.name);
-      loadParams();
-      setStatus('Ouvert : ' + file.name);
-      syncNav();
-    };
-    reader.readAsText(file, 'utf-8');
+  async function openFileObject(file) {
+    var text = await file.text();
+    state.fileHandle = null;
+    applyContent(text, file.name);
+    await proposeDraft(file.name, text);
+    loadParams();
+    setStatus('Ouvert : ' + file.name);
+    syncNav();
   }
 
   $('btn-new').addEventListener('click', async function () {
     if (!(await guardDirty())) return;
-    newFile();
+    await newFile();
   });
 
   $('btn-open').addEventListener('click', async function () {
@@ -1208,8 +1302,9 @@
           var f = await h.getFile();
           try {
             var data = JSON.parse(await f.text());
-            state.paramsFile = { name: f.name, handle: h, data: data };
-            state.paramsCache = data;
+            state.paramsFile = { name: f.name, handle: h,
+                                 data: P.flattenParams(data) };
+            state.paramsCache = P.flattenParams(data);
             reloadParamWidgets();
             schedulePreview();
             setStatus('Parametres importes depuis ' + f.name);
@@ -1231,14 +1326,17 @@
       var f = this.files[0];
       this.value = '';
       if (!f) return;
-      guardDirty().then(function (ok) {
-        if (ok) openFileObject(f);
+      guardDirty().then(async function (ok) {
+        if (ok) await openFileObject(f);
       });
     };
     $('file-input').click();
   });
 
   $('btn-opendir').addEventListener('click', async function () {
+    // Comme pour un fichier : ne pas perdre les modifications
+    // non enregistrees en changeant de dossier.
+    if (!(await guardDirty())) return;
     if (window.showDirectoryPicker) {
       try {
         var dir = await showDirectoryPicker({ mode: 'readwrite' });
@@ -1249,40 +1347,35 @@
       }
     }
     // Fallback : input webkitdirectory (lecture seule).
-    $('dir-input').onchange = function () {
+    $('dir-input').onchange = async function () {
       var files = Array.prototype.slice.call(this.files);
       this.value = '';
       if (!files.length) return;
-      guardDirty().then(function (ok) {
-        if (!ok) return;
-        state.dirHandle = null;
-        state.dirFiles = files
-          .filter(function (f) {
-            var n = f.name.toLowerCase();
-            return n.endsWith('.gabc') || n.endsWith('.tex');
-          })
-          .map(function (f) { return { name: f.name, file: f }; })
-          .sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; });
-        var jsons = files.filter(function (f) { return /\.json$/i.test(f.name); });
-        // Les JSON entrent dans dirFiles pour findParamsFile (regle
-        // du composer : *Typo*.json, sinon le plus recent *.json).
-        jsons.forEach(function (j) {
-          state.dirFiles.push({ name: j.name, file: j });
-        });
-        state.dirFiles.sort(function (a, b) {
-          return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1;
-        });
-        state.dirIndex = -1;
-        var firstSrc = state.dirFiles.filter(function (f) {
-          return /\.(gabc|tex)$/i.test(f.name);
-        })[0];
-        if (firstSrc) {
-          openFileObject(firstSrc.file);
-        } else {
-          newFile();
-        }
-        syncNav();
+      state.dirHandle = null;
+      state.dirFiles = files
+        .filter(function (f) {
+          var n = f.name.toLowerCase();
+          return n.endsWith('.gabc') || n.endsWith('.tex');
+        })
+        .map(function (f) { return { name: f.name, file: f }; })
+        .sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; });
+      var jsons = files.filter(function (f) { return /\.json$/i.test(f.name); });
+      // Les JSON entrent dans dirFiles pour findParamsFile (regle
+      // du composer : *Typo*.json, sinon le plus recent *.json).
+      jsons.forEach(function (j) {
+        state.dirFiles.push({ name: j.name, file: j });
       });
+      state.dirFiles.sort(function (a, b) {
+        return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1;
+      });
+      var firstSrc = state.dirFiles.filter(function (f) {
+        return /\.(gabc|tex)$/i.test(f.name);
+      })[0];
+      if (firstSrc) {
+        await openFileObject(firstSrc.file);
+      } else {
+        await newFile();
+      }
     };
     $('dir-input').click();
   });
@@ -1309,19 +1402,20 @@
     // Fusionne les JSON dans dirFiles pour findParamsFile.
     state.dirFiles = state.dirFiles.concat(
       state.dirFilesJson.map(function (j) { return j; }));
-    state.dirIndex = -1;
     syncNav();
+    // L'index doit etre calcule sur sourceFiles() (sans les JSON) :
+    // gotoIndex() indexe cette liste, pas dirFiles.
+    var srcs = sourceFiles();
     if (initialName) {
-      var idx = state.dirFiles.findIndex(function (f) {
-        return f.name.toLowerCase() === initialName.toLowerCase() &&
-               /\.(gabc|tex)$/i.test(f.name);
+      var idx = srcs.findIndex(function (f) {
+        return f.name.toLowerCase() === initialName.toLowerCase();
       });
       if (idx >= 0) { await gotoIndex(idx); return; }
     }
-    if (state.dirFiles.filter(function (f) { return /\.(gabc|tex)$/i.test(f.name); }).length) {
+    if (srcs.length) {
       await gotoIndex(0);
     } else {
-      newFile();
+      await newFile();
       setStatus('Dossier ouvert (aucun .gabc/.tex)');
     }
   }
@@ -1350,10 +1444,21 @@
       opt.textContent = f.name;
       sel.appendChild(opt);
     });
-    sel.value = state.fileName || '';
     var idx = files.findIndex(function (f) { return f.name === state.fileName; });
+    if (idx >= 0) {
+      sel.value = state.fileName;
+    } else {
+      // Fichier ouvert hors du dossier (via « Ouvrir… ») : ne pas
+      // afficher un fichier du dossier qui n'est pas celui edite.
+      var cur = document.createElement('option');
+      cur.value = '';
+      cur.textContent = state.fileName ? '(hors dossier)' : '—';
+      sel.insertBefore(cur, sel.firstChild);
+      sel.value = '';
+    }
     $('nav-prev').disabled = idx <= 0;
-    $('nav-next').disabled = idx < 0 || idx >= files.length - 1;
+    // idx < 0 : « suivant » mene au premier fichier du dossier.
+    $('nav-next').disabled = idx >= files.length - 1;
   }
 
   async function gotoIndex(idx) {
@@ -1365,7 +1470,7 @@
       await openFileHandle(f.handle);
     } else if (f.file) {
       if (!(await guardDirty())) { syncNav(); return; }
-      openFileObject(f.file);
+      await openFileObject(f.file);
     }
   }
 
@@ -1385,6 +1490,136 @@
     if (idx >= 0) gotoIndex(idx);
   });
 
+  /* ================= Recherche GregoBase ================= */
+
+  var gbInput = $('gb-input');
+  var gbResults = $('gb-results');
+  var gbTimer = null;
+  var gbSeq = 0;
+  var gbHits = [];
+  var gbSel = -1;
+
+  function gbHide() {
+    gbResults.style.display = 'none';
+    gbHits = [];
+    gbSel = -1;
+  }
+
+  function gbRenderList(hits) {
+    gbHits = hits || [];
+    gbSel = -1;
+    gbResults.innerHTML = '';
+    if (!gbHits.length) {
+      var empty = document.createElement('div');
+      empty.className = 'gb-empty';
+      empty.textContent = 'Aucun résultat.';
+      gbResults.appendChild(empty);
+    } else {
+      gbHits.forEach(function (h, i) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'gb-item';
+        var inc = document.createElement('span');
+        inc.className = 'gb-inc';
+        inc.textContent = h.incipit || ('#' + h.id);
+        var meta = document.createElement('span');
+        meta.className = 'gb-meta';
+        var parts = [];
+        if (h.version) parts.push(h.version);
+        if (h.usage) parts.push(h.usage);
+        if (h.mode) parts.push('mode ' + h.mode);
+        parts.push('n° ' + h.id);
+        meta.textContent = parts.join(' · ');
+        b.appendChild(inc);
+        b.appendChild(meta);
+        b.addEventListener('mousedown', function (e) {
+          // mousedown : agir avant que le input ne perde le focus.
+          e.preventDefault();
+          gbSelect(h);
+        });
+        gbResults.appendChild(b);
+      });
+    }
+    gbResults.style.display = 'block';
+  }
+
+  function gbRenderNote(text, cls) {
+    gbResults.innerHTML = '';
+    var d = document.createElement('div');
+    d.className = cls || 'gb-loading';
+    d.textContent = text;
+    gbResults.appendChild(d);
+    gbResults.style.display = 'block';
+  }
+
+  function gbSearch() {
+    var q = gbInput.value.trim();
+    var seq = ++gbSeq;
+    if (!q) { gbHide(); return; }
+    gbRenderNote('Recherche dans GregoBase…');
+    GB.search(q, 50).then(function (hits) {
+      if (seq !== gbSeq) return;
+      gbRenderList(hits);
+    }).catch(function (e) {
+      if (seq !== gbSeq) return;
+      gbRenderNote('GregoBase : ' + e.message, 'gb-empty');
+    });
+  }
+
+  function gbMove(delta) {
+    if (!gbHits.length) return;
+    gbSel = (gbSel + delta + gbHits.length) % gbHits.length;
+    var items = gbResults.querySelectorAll('.gb-item');
+    items.forEach(function (el, i) {
+      el.classList.toggle('sel', i === gbSel);
+      if (i === gbSel) el.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  async function gbSelect(hit) {
+    gbHide();
+    gbInput.value = '';
+    gbInput.blur();
+    if (!(await guardDirty())) return;
+    setStatus('GregoBase : téléchargement de la partition…');
+    try {
+      var text = await GB.loadGabc(hit.id);
+      var name = 'gregobase-' + hit.id + '.gabc';
+      state.fileHandle = null;
+      applyContent(text, name);
+      await proposeDraft(name, text);
+      setStatus('Ouvert : ' + name +
+        (hit.incipit ? ' — ' + hit.incipit : ''));
+      syncNav();
+    } catch (e) {
+      setStatus('GregoBase : ' + e.message);
+    }
+  }
+
+  if (GB && gbInput && gbResults) {
+    gbInput.addEventListener('input', function () {
+      clearTimeout(gbTimer);
+      gbTimer = setTimeout(gbSearch, 250);
+    });
+    gbInput.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); gbMove(1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); gbMove(-1); }
+      else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (gbSel >= 0 && gbHits[gbSel]) gbSelect(gbHits[gbSel]);
+        else if (gbHits.length === 1) gbSelect(gbHits[0]);
+      } else if (e.key === 'Escape') { gbHide(); }
+    });
+    gbInput.addEventListener('focus', function () {
+      if (gbInput.value.trim()) gbSearch();
+    });
+    document.addEventListener('mousedown', function (e) {
+      if (!gbResults.contains(e.target) && e.target !== gbInput) gbHide();
+    });
+  }
+
+  // Retourne true si le fichier a ete enregistre, false sinon
+  // (annulation ou erreur) — utilise par guardDirty().
   async function saveCurrent() {
     var text = cm.getValue();
     var name = state.fileName || 'nouveau.gabc';
@@ -1399,16 +1634,39 @@
         await writable.close();
       } else if (state.dirHandle) {
         // Nouveau fichier dans le dossier : demande le nom.
-        var suggested = name === 'nouveau.gabc' ? 'nouveau.gabc' : name;
         var newName = await showModal({
           title: 'Enregistrer dans le dossier',
           body: 'Nom du fichier :',
           input: 'text',
-          initial: suggested
+          initial: name
         });
-        if (newName == null || !newName.trim()) { setStatus('Enregistrement annule.'); return; }
+        if (newName == null || !newName.trim()) {
+          setStatus('Enregistrement annule.');
+          return false;
+        }
         newName = newName.trim();
         if (!/\.(gabc|tex)$/i.test(newName)) newName += '.gabc';
+        // Ne pas ecraser silencieusement un fichier existant.
+        var exists = false;
+        try {
+          await state.dirHandle.getFileHandle(newName);
+          exists = true;
+        } catch (e) {}
+        if (exists) {
+          var ov = await showModal({
+            title: 'Fichier existant',
+            body: '« ' + newName + ' » existe deja dans le dossier. ' +
+                  'L\'ecraser ?',
+            buttons: [
+              { label: 'Annuler', cls: '', value: 'cancel' },
+              { label: 'Ecraser', cls: 'danger', value: 'ok' }
+            ]
+          });
+          if (ov !== 'ok') {
+            setStatus('Enregistrement annule.');
+            return false;
+          }
+        }
         var fh = await state.dirHandle.getFileHandle(newName, { create: true });
         var w2 = await fh.createWritable();
         await w2.write(text);
@@ -1416,11 +1674,13 @@
         // Le fichier est ecrit : on purge le dirty AVANT de recharger
         // le dossier, sinon la navigation redemanderait de confirmer.
         clearDraft(name);
+        clearDraft(newName);
         state.dirty = false;
         refreshStatus();
         await loadDirectory(state.dirHandle, newName);
         await persistParams();
-        return;
+        setStatus('Enregistré : ' + newName);
+        return true;
       } else {
         // Telechargement simple.
         var blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
@@ -1439,12 +1699,26 @@
       refreshStatus();
       setStatus('Enregistré : ' + name);
       await persistParams();
+      return true;
     } catch (e) {
       setStatus('Enregistrement impossible : ' + e.message);
+      return false;
     }
   }
 
   $('btn-save').addEventListener('click', saveCurrent);
+
+  /* ---------- Largeur de l'apercu (auto / fixe JSON) ------------- */
+
+  var widthSel = $('preview-width');
+  if (widthSel && Prev.setWidthMode) {
+    widthSel.value = Prev.widthMode ? Prev.widthMode() : 'auto';
+    widthSel.addEventListener('change', function () {
+      Prev.setWidthMode(this.value);
+      // Re-render immediat avec la nouvelle largeur de composition.
+      schedulePreview();
+    });
+  }
 
   /* ================= Export du rendu ================= */
 
@@ -1477,9 +1751,10 @@
     } else {
       p = Prev.exportScoreJpeg(fmt, src, 2, 0.92);
     }
-    p.then(function () {
+    p.then(function (n) {
       setStatus('Export « ' + kind.toUpperCase() + ' » (' +
-                Prev.PAGE_FORMATS[fmt].label + ') terminé.');
+                Prev.PAGE_FORMATS[fmt].label + ')' +
+                (n > 1 ? ' — ' + n + ' pages' : '') + ' terminé.');
     }).catch(function (e) {
       setStatus('Export impossible : ' + e.message);
     });

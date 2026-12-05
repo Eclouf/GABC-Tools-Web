@@ -6,7 +6,7 @@
 <title>gabc-tools — Partitions grégoriennes depuis le navigateur</title>
 <meta name="description" content="gabc-tools : outils de gestion de fichiers .gabc et création de partitions grégoriennes. Éditeur en ligne avec aperçu SVG en direct.">
 <link rel="icon" type="image/svg+xml" href="assets/img/logo.svg">
-<link rel="stylesheet" href="assets/css/style.css?v=16">
+<link rel="stylesheet" href="assets/css/style.css?v=17">
 </head>
 <body>
 
@@ -47,14 +47,14 @@
       <span class="arrow">→</span>
       <span class="step">Nettoyage & paramètres JSON</span>
       <span class="arrow">→</span>
-      <span class="step">LaTeX (gregoriotex) / ExSurge</span>
+      <span class="step">LaTeX (gregoriotex) / TexSurge</span>
       <span class="arrow">→</span>
       <span class="step">PDF / image</span>
     </div>
     <p style="color:var(--text-dim);text-align:center;max-width:640px;margin:0 auto">
       Dans le navigateur, l'aperçu en direct utilise
-      <strong>ExSurge</strong> — le même moteur de rendu SVG que la version
-      desktop — pour afficher le score pendant que vous écrivez.
+      <strong>TexSurge</strong> — le moteur de rendu SVG aligné sur
+      GregorioTeX — pour afficher le score pendant que vous écrivez.
     </p>
   </section>
 
@@ -70,7 +70,7 @@
       <div class="feature">
         <h3>Palette de symboles</h3>
         <p>Neumes, clefs, barres, altérations, annotations et balises GABC
-        insérés d'un clic, avec les icônes rendues par ExSurge.</p>
+        insérés d'un clic, avec les icônes rendues par TexSurge.</p>
       </div>
       <div class="feature">
         <h3>Aperçu en direct</h3>
@@ -163,7 +163,7 @@
 
     <h3 class="tech-group-title">Version web — ce site</h3>
     <div class="tech-list">
-      <span class="tech-chip"><b>ExSurge</b> — rendu SVG des neumes</span>
+      <span class="tech-chip"><b>TexSurge</b> — rendu SVG des neumes</span>
       <span class="tech-chip"><b>CodeMirror 5</b> — éditeur de texte</span>
       <span class="tech-chip"><b>HTML / CSS / JS</b> — site statique, sans backend</span>
       <span class="tech-chip"><b>File System Access API</b> — fichiers locaux</span>
@@ -184,8 +184,8 @@
     <p class="section-sub">gabc-tools s'appuie sur des logiciels libres.</p>
     <div class="credits">
       <div class="credit">
-        <b>ExSurge</b>
-        <span>rendu des neumes en SVG — Fr. Matthew Spencer, OSJ &amp; Benjamin Bloomfield · <a href="assets/vendor/LICENSE-exsurge.txt" target="_blank" rel="noopener">licence MIT</a></span>
+        <b>TexSurge</b>
+        <span>rendu des neumes en SVG — fork de ExSurge (Fr. Matthew Spencer, OSJ &amp; Benjamin Bloomfield), aligné sur GregorioTeX · <a href="assets/vendor/LICENSE-texsurge.txt" target="_blank" rel="noopener">licences MIT / OFL</a></span>
       </div>
       <div class="credit">
         <b>CodeMirror</b>

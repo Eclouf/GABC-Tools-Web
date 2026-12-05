@@ -1,4 +1,6 @@
-/* Moteur d'apercu ExSurge — extrait de assets/preview.html (gabc-tools).
+/* Moteur d'apercu TexSurge — extrait de assets/preview.html (gabc-tools).
+ * Le bundle texsurge.min.js expose toujours le namespace global
+ * `exsurge` (compatibilite UMD) : les appels ci-dessous restent valides.
  * Rend un .gabc en SVG dans le navigateur et exporte le rendu
  * (SVG / PNG / JPEG) avec choix de format de page.
  * Exporte : renderGabc, renderNeumeSvg, applyParams, listSystemFonts,
@@ -9,7 +11,17 @@
 
   var SVG_NS = 'http://www.w3.org/2000/svg';
 
-  /* ---------- Contexte exsurge (meme reglages que preview.html) ---- */
+  /* ---------- Contexte TexSurge (meme reglages que preview.html) ---- */
+
+  function engineAvailable() {
+    return typeof exsurge !== 'undefined' &&
+      exsurge.ChantContext && exsurge.Gabc && exsurge.ChantScore;
+  }
+
+  function engineMissingMessage() {
+    return '<div class="hint">Moteur de rendu TexSurge introuvable ' +
+      '(texsurge.min.js non charge).</div>';
+  }
 
   function makeContext() {
     var ctxt = new exsurge.ChantContext(exsurge.TextMeasuringStrategy.Canvas);
@@ -30,9 +42,9 @@
     return ctxt;
   }
 
-  /* ---------- Compatibilite GABC -> exsurge (identique a preview.html) */
+  /* ---------- Compatibilite GABC -> TexSurge (identique a preview.html) */
 
-  function gabcToExsurge(gabc) {
+  function gabcToTexsurge(gabc) {
     return gabc
       .replace(/(<b>[^<]+)<sp>'(?:oe|œ)<\/sp>/g, '$1œ</b>́<b>')
       .replace(/<v>\\([VRAvra])bar<\/v>/g, '$1/.')
@@ -65,6 +77,37 @@
     if (!m) return null;
     var n = parseFloat(m[1]);
     return m[2] === 'px' ? n : n * 96 / 72; // pt -> px (96 dpi)
+  }
+
+  // Booleen JSON : les fichiers peuvent contenir true/false ou les
+  // chaines "True"/"False" — une chaine est toujours truthy en JS.
+  function jsBool(v) {
+    return v === true || v === 1 ||
+      (typeof v === 'string' &&
+       /^(true|1|yes|on)$/i.test(v.trim()));
+  }
+
+  // Convertit une dimension TeX (pt, ex, em, in, cm, mm, pc, bp, dd,
+  // cc, sp ou nombre nu = px) en pixels CSS. sizePx = taille de police
+  // de base en px (pour ex/em).
+  function dimToPx(v, sizePx) {
+    var m = /^\s*([-+]?[0-9]*\.?[0-9]+)\s*([a-z]*)\s*$/i.exec(String(v));
+    if (!m) return null;
+    var n = parseFloat(m[1]);
+    switch (m[2].toLowerCase()) {
+      case 'pt': return n * 96 / 72;
+      case 'pc': return n * 16;
+      case 'in': return n * 96;
+      case 'cm': return n * 96 / 2.54;
+      case 'mm': return n * 96 / 25.4;
+      case 'bp': return n * 96 / 72;
+      case 'dd': return n * (1238 / 1157) * 96 / 25.4;
+      case 'cc': return n * (12 / 1157) * 96 / 25.4;
+      case 'sp': return n * (sizePx || 16) / 65536;
+      case 'ex': return n * (sizePx || 16) * 0.5;
+      case 'em': return n * (sizePx || 16);
+      default:  return n; // px ou sans unite
+    }
   }
 
   /* ---------- Polices : noms TeX -> font-family CSS ---------------- */
@@ -298,15 +341,44 @@
     return fam;
   }
 
-  /* ---------- Parametres JSON -> contexte exsurge --------------- */
+  // Hauteur d'ascension du texte des paroles en px : le kern TeX
+  // spacelinestext mesure jusqu'au HAUT de la boite texte, pas a la
+  // baseline. On mesure la vraie ascension via canvas quand possible
+  // (actualBoundingBoxAscent), sinon ~0.8 x taille.
+  function lyricAscentPx(ctxt) {
+    var size = (ctxt.textStyles.lyric && ctxt.textStyles.lyric.size) || 16;
+    try {
+      var cv = document.createElement('canvas').getContext('2d');
+      var fam = (ctxt.textStyles.lyric && ctxt.textStyles.lyric.font) ||
+        'serif';
+      cv.font = size + 'px ' + fam;
+      var m = cv.measureText('H');
+      if (m && m.actualBoundingBoxAscent > 0) {
+        return m.actualBoundingBoxAscent;
+      }
+    } catch (e) { /* repli ci-dessous */ }
+    return size * 0.8;
+  }
+
+  /* ---------- Parametres JSON -> contexte TexSurge --------------- */
 
   function applyParams(ctxt, p) {
     if (!p || typeof p !== 'object') return {};
+    // Anciens noms « es-* » des reglages moteur : flattenParams les
+    // traduit en noms actuels (no-op si GABCParams n'est pas charge,
+    // ex. page d'aide).
+    if (window.GABCParams && GABCParams.flattenParams) {
+      p = GABCParams.flattenParams(p);
+    }
     var used = {};
 
+    // Polices : paroles + annotations + lettrine + chords.
     var lyricFont = cssFontFamily(p['mainfont']) || 'serif';
     var size = ptToPx(p['size']) || 21.33;
     ctxt.setFont(lyricFont, size);
+    // setFont applique un facteur 0.9 via defaultSize() : on force la
+    // taille exacte des paroles pour correspondre au pt du JSON.
+    if (ctxt.textStyles.lyric) ctxt.textStyles.lyric.size = size;
     if (p['mainfont']) used.mainfont = p['mainfont'];
     if (p['size']) used.size = p['size'];
 
@@ -315,14 +387,24 @@
       ctxt.textStyles.annotation.font = annFont;
       used.annotation = p['annotation'];
     }
+    // Lettrine : « ornated » choisit la police/taille ornees comme le
+    // TeX (\ornatedinitial + ornated-font/ornated-size) ; sinon les
+    // cles initial-*. La couleur reste initial-color dans les deux cas.
+    var isOrnated = jsBool(p['ornated']);
+    var dropFontKey = isOrnated && p['ornated-font']
+      ? 'ornated-font' : 'initial-font';
     var dropFont =
-      cssFontFamily(p['initial-font']) || cssFontFamily(p['ornated-font']);
+      cssFontFamily(p[dropFontKey]) ||
+      cssFontFamily(isOrnated ? p['initial-font'] : p['ornated-font']);
     if (dropFont && ctxt.textStyles.dropCap) {
       ctxt.textStyles.dropCap.font = dropFont;
-      used['initial-font'] = p['initial-font'] || p['ornated-font'];
+      used[dropFontKey] = p[dropFontKey];
     }
     var chordFont = cssFontFamily(p['chords-font']);
     if (chordFont && ctxt.textStyles.annotation) {
+      // TexSurge n'a pas de style « chords » dedie : on applique la
+      // police des accords au style annotation (texte au-dessus de la
+      // portee), approximation la plus proche.
       ctxt.textStyles.annotation.font = annFont
         ? annFont + ',' + chordFont
         : chordFont;
@@ -339,19 +421,40 @@
       ctxt.setGlyphScaling((1 / 16) * (staff / 16)); used.staffsize = p['staffsize'];
     }
 
-    if (p['linecolor']) {
-      var lc = cssColor(p['linecolor']);
+    // linecolor : booleen ou nom de couleur. Les chaines "False"/"0"/
+    // "no"/"off" sont des booleens (sinon cssColor les prendrait pour
+    // un nom de couleur invalide).
+    var lcParam = p['linecolor'];
+    if (typeof lcParam === 'string') {
+      var lcLow = lcParam.trim().toLowerCase();
+      if (['false', '0', 'no', 'off', ''].indexOf(lcLow) >= 0) {
+        lcParam = false;
+      } else if (['true', '1', 'yes', 'on'].indexOf(lcLow) >= 0) {
+        lcParam = true;
+      }
+    }
+    if (lcParam) {
+      var lc = cssColor(lcParam);
       if (lc) {
         ctxt.staffLineColor = ctxt.neumeLineColor = ctxt.dividerLineColor = lc;
         used.linecolor = lc;
       }
     }
 
-    var chordColor = cssColor(p['chords-color']);
-    if (chordColor && ctxt.textStyles.annotation) {
-      ctxt.textStyles.annotation.color = chordColor;
-      used['chords-color'] = chordColor;
+    // divider-color : couleur des barres seule (champ TexSurge
+    // ctxt.dividerLineColor — pas d'equivalent GregorioTeX).
+    // Apres linecolor pour primer sur la coloration globale.
+    var divColor = cssColor(p['divider-color']);
+    if (divColor) {
+      ctxt.dividerLineColor = divColor;
+      used['divider-color'] = divColor;
     }
+
+    var chordColor = cssColor(p['chords-color']);
+    // NB : en TeX, chords-color ne colore que le style abovelinestext
+    // (les accords) — pas les annotations. On ne touche donc que al
+    // (applique plus bas).
+    if (chordColor) used['chords-color'] = chordColor;
 
     var initColor = cssColor(p['initial-color']);
     if (initColor && ctxt.textStyles.dropCap) {
@@ -359,11 +462,318 @@
       used['initial-color'] = initColor;
     }
 
-    var initSize = ptToPx(p['initial-size']);
+    var initSizeKey = isOrnated && p['ornated-size']
+      ? 'ornated-size' : 'initial-size';
+    var initSize = ptToPx(p[initSizeKey]);
     if (initSize && ctxt.textStyles.dropCap) {
       ctxt.textStyles.dropCap.size = initSize;
-      used['initial-size'] = p['initial-size'];
+      used[initSizeKey] = p[initSizeKey];
     }
+
+    // ---------- Parametres avances (JSON <-> TexSurge) ----------
+
+    // Unité de base TexSurge : staffInterval (espace inter-lignes de
+    // portée). Les distances TeX (pt/ex/cm...) sont converties en px
+    // puis en multiplicateurs de staffInterval — auto-calibre selon
+    // staffsize.
+    var si = ctxt.staffInterval || 12;
+
+    function distToStaff(key) {
+      var px = dimToPx(p[key], size);
+      return px == null ? null : px / si;
+    }
+
+    // Distance absolue -> multiplicateur de staffInterval.
+    function applyDist(prop, key) {
+      var m = distToStaff(key);
+      if (m != null && isFinite(m)) {
+        ctxt[prop] = m;
+        used[key] = p[key];
+      }
+    }
+
+    // Distance absolue -> multiplicateur de intraNeumeSpacing
+    // (= staffInterval / 2).
+    function applyNeumeDist(prop, key) {
+      var px = dimToPx(p[key], size);
+      if (px != null) {
+        var m = px / (si / 2);
+        if (isFinite(m)) {
+          ctxt[prop] = m;
+          used[key] = p[key];
+        }
+      }
+    }
+
+    // Espacement vertical (multiplicateurs staffInterval).
+    // NB : baselineskip (TeX = pas total entre lignes) et
+    // spacelinestext (espace portee->paroles) ne sont PAS convertis
+    // statiquement : les unites different. Ils sont corriges par
+    // mesure reelle apres le layout (voir renderGabc).
+    // minSpaceAboveStaff et spaceBetweenTextTracks n'ont pas
+    // d'equivalent direct dans les parametres JSON : defauts TexSurge.
+    // (spacelinestext est corrige par mesure dans renderGabc.)
+    applyDist('maxExtraSpaceInStaffIntervals', 'maximumspacewithoutdash');
+
+    // Espacements horizontaux (multiplicateurs intraNeumeSpacing).
+    applyNeumeDist('interVerbalMultiplier', 'interwordspacetext');
+    applyNeumeDist('interSyllabicMultiplier', 'intersyllablespacenotes');
+
+    // NB : annotationraise n'est PAS mis dans
+    // textStyles.annotation.separation — ce reglage (en ems) espace
+    // les annotations empilees et, des qu'il differe de 0.25, il
+    // desactive la distance annotationseparation de GregorioTeX.
+    // Le JSON annotationraise passe uniquement par changeDim()
+    // (decalage vertical, comme \grechangedim{annotationraise}).
+
+    // Styles « above staff » (= accords/chords dans TexSurge).
+    // Comme le TeX : chords=false -> style generique (couleur seule,
+    // police/taille par defaut) ; chords=true -> style complet.
+    var chordsOn = p['chords'] === undefined ? true : jsBool(p['chords']);
+    var alFont = cssFontFamily(p['abovelinestext']);
+    var chordFontAl = cssFontFamily(p['chords-font']);
+    if (chordsOn && (alFont || chordFontAl) && ctxt.textStyles.al) {
+      ctxt.textStyles.al.font = chordFontAl || alFont;
+      if (p['abovelinestext']) used['abovelinestext'] = p['abovelinestext'];
+      if (p['chords-font']) used['chords-font'] = p['chords-font'];
+    }
+    var chordSize = chordsOn ? ptToPx(p['chords-size']) : null;
+    if (chordSize && ctxt.textStyles.al) {
+      ctxt.textStyles.al.size = chordSize;
+      used['chords-size'] = p['chords-size'];
+    }
+    if (chordColor && ctxt.textStyles.al) {
+      ctxt.textStyles.al.color = chordColor;
+    }
+
+    // Styles de premieres syllabes (equivalents \firstWord /
+    // \firstSyllable du TeX).
+    if (ctxt.firstWordStyle) {
+      ctxt.firstWordStyle = jsBool(p['firstword-smallcaps'])
+        ? {'font-variant': 'small-caps',
+           'font-variant-caps': 'small-caps',
+           'font-feature-settings': '"smcp"'} : {};
+      if (p['firstword-smallcaps'] !== undefined) {
+        used['firstword-smallcaps'] = p['firstword-smallcaps'];
+      }
+    }
+    if (ctxt.firstSyllableInitialStyle) {
+      ctxt.firstSyllableInitialStyle = jsBool(p['firstsyllableinitial-capital'])
+        ? {'text-transform': 'uppercase'} : {};
+      if (p['firstsyllableinitial-capital'] !== undefined) {
+        used['firstsyllableinitial-capital'] = p['firstsyllableinitial-capital'];
+      }
+    }
+    // La police « capsfont » du TeX sert a \firstSyllable : on
+    // l'applique aux deux styles TexSurge concernes.
+    var capsFont = cssFontFamily(p['capsfont']);
+    if (capsFont) {
+      if (ctxt.firstSyllableStyle) {
+        ctxt.firstSyllableStyle['font-family'] = capsFont;
+      }
+      if (ctxt.firstSyllableInitialStyle) {
+        ctxt.firstSyllableInitialStyle['font-family'] = capsFont;
+      }
+      used['capsfont'] = p['capsfont'];
+    }
+
+    // Mode, centrage, clef, custos, lignes de portee.
+    if (p['modenumbersystem']) {
+      ctxt.modeNumberSystem = p['modenumbersystem'];
+      used['modenumbersystem'] = p['modenumbersystem'];
+    }
+    if (p['lyriccentering']) {
+      ctxt.lyricCentering = p['lyriccentering'];
+      used['lyriccentering'] = p['lyriccentering'];
+    }
+    if (p['clef']) {
+      ctxt.clefVisibility = p['clef'];
+      used['clef'] = p['clef'];
+    }
+    if (p['eolcustos']) {
+      ctxt.eolCustos = p['eolcustos'];
+      used['eolcustos'] = p['eolcustos'];
+    }
+    var sl = parseInt(p['stafflines'], 10);
+    if (sl >= 1 && sl <= 12) {
+      ctxt.staffLineCount = sl;
+      used['stafflines'] = p['stafflines'];
+    }
+
+    // Polices du markup *gras* et _italique_ : le JSON expose
+    // bold/italic/bolditalic ( BoldFont/ItalicFont/BoldItalicFont du
+    // TeX). TexSurge les applique via fontStyleDictionary (balises b/i
+    // du markup gabc) ; bolditalic n'a pas de balisage dedie.
+    var boldFont = cssFontFamily(p['bold']);
+    var italicFont = cssFontFamily(p['italic']);
+    if ((boldFont || italicFont) && ctxt.fontStyleDictionary) {
+      if (boldFont) {
+        ctxt.fontStyleDictionary.b = {
+          'font-weight': 'bold', 'font-family': boldFont
+        };
+        used['bold'] = p['bold'];
+      }
+      if (italicFont) {
+        ctxt.fontStyleDictionary.i = {
+          'font-style': 'italic', 'font-family': italicFont
+        };
+        used['italic'] = p['italic'];
+      }
+      if (ctxt.clearTextCache) ctxt.clearTextCache();
+    }
+
+    // Epaisseur des lignes : \grechangestafflinethickness — facteur
+    // persistant sur staffLineWeight (et neume/divider/episema en
+    // deriveront). Le JSON utilise 20 = poids naturel ExSurge, d'ou
+    // le rapport stw/20 (comme l'ancien calcul manuel, en plus fidele).
+    var stw = parseFloat(p['stafflinethickness']);
+    if (stw && stw !== 20 && ctxt.gregorio &&
+        'staffLineThickness' in ctxt.gregorio) {
+      ctxt.gregorio.staffLineThickness = stw / 20;
+      used['stafflinethickness'] = p['stafflinethickness'];
+    } else if (stw && stw !== 20 && ctxt.staffLineWeight) {
+      // Repli si gregorio est indisponible : poids des 3 lignes.
+      var lwf = stw / 20;
+      ctxt.staffLineWeight *= lwf;
+      ctxt.neumeLineWeight *= lwf;
+      ctxt.dividerLineWeight *= lwf;
+      used['stafflinethickness'] = p['stafflinethickness'];
+    }
+
+    // Police des caracteres speciaux (rubrics cote TeX).
+    var rubricsFont = cssFontFamily(p['rubrics']);
+    if (rubricsFont && ctxt.specialCharProperties) {
+      ctxt.specialCharProperties['font-family'] = rubricsFont;
+      used['rubrics'] = p['rubrics'];
+    }
+
+    // ---------- Dimensions GregorioTeX nommees (ctxt.gregorio) ----
+    // Equivalents des \grechangedim du compositeur TeX : les valeurs
+    // JSON sont des longueurs TeX (pt, ex, cm…) ou des nombres, passees
+    // telles quelles au registre de distances TexSurge (qui sait les
+    // lire). Repli : conversion px -> intervalles de portee.
+    if (ctxt.gregorio && ctxt.gregorio.changeDim) {
+      function applyTexDim(jsonKey, distName, flag) {
+        var raw = p[jsonKey];
+        if (raw === undefined || raw === null || raw === '') return;
+        var str = String(raw).trim();
+        try {
+          ctxt.gregorio.changeDim(distName, str,
+                                  flag || 'scalable');
+          used[jsonKey] = raw;
+          return;
+        } catch (e) { /* unite inconnue : repli ci-dessous */ }
+        var px = dimToPx(raw, size);
+        var m = px == null ? null : px / (ctxt.staffInterval || 12);
+        if (m != null && isFinite(m)) {
+          try {
+            ctxt.gregorio.changeDim(distName, m, flag || 'scalable');
+            used[jsonKey] = raw;
+          } catch (e2) { /* distance non enregistree : ignoree */ }
+        }
+      }
+
+      // Comme le compositeur : spacebeforeeolcustos et braceshift
+      // sont toujours emis ; abovelinestextraise seulement si les
+      // accords sont actifs ; les releves/décalages de lettrine
+      // dependent de ornated — et comme lui, ornatedshift est
+      // emis {fixed} alors qu'initialshift est {scalable}.
+      applyTexDim('spacebeforeeolcustos', 'spacebeforeeolcustos');
+      applyTexDim('braceshift', 'braceshift');
+      applyTexDim('annotationraise', 'annotationraise');
+      if (chordsOn) {
+        applyTexDim('abovelinestextraise', 'abovelinestextraise');
+      }
+      applyTexDim(isOrnated ? 'ornated-raise' : 'initial-raise',
+                  'initialraise');
+      applyTexDim(isOrnated ? 'ornatedshift' : 'initialshift',
+                  'beforeinitialshift', isOrnated ? 'fixed' : 'scalable');
+
+      // « Espacement melismatique » : les 11 cles *shift sont des
+      // distances GregorioTeX. composer.py les emet en cm avec le
+      // facteur staffsize/16 (les tweaks suivent la taille de portee).
+      var staffsizeNum = parseFloat(p['staffsize']);
+      if (!isFinite(staffsizeNum)) staffsizeNum = 16;
+      var tweaks = (window.GABCParams && GABCParams.SPACE_TWEAKS) || {};
+      for (var tk in tweaks) {
+        if (!Object.prototype.hasOwnProperty.call(tweaks, tk)) continue;
+        var tval = parseFloat(p[tk]);
+        if (!isFinite(tval)) tval = parseFloat(tweaks[tk]);
+        if (!isFinite(tval)) continue;
+        try {
+          ctxt.gregorio.changeDim(
+            tk, (tval * staffsizeNum / 16).toFixed(6) + 'cm',
+            'scalable');
+          used[tk] = p[tk] !== undefined ? p[tk] : tweaks[tk];
+        } catch (e3) { /* distance non enregistree : ignoree */ }
+      }
+    }
+
+    // ---------- Reglages propres au moteur (ex « es-* ») --------
+    // Sans equivalent GregorioTeX : propes a TexSurge, absorbes
+    // tels quels. Absents du .tex, conserves dans le JSON.
+
+    function esNum(key, prop) {
+      var v = parseFloat(p[key]);
+      if (isFinite(v)) {
+        ctxt[prop] = v;
+        used[key] = p[key];
+      }
+    }
+    function esEnum(key, prop, allowed) {
+      var v = p[key];
+      if (allowed.indexOf(v) >= 0) {
+        ctxt[prop] = v;
+        used[key] = v;
+      }
+    }
+    function esBool(key, prop) {
+      if (p[key] !== undefined) {
+        ctxt[prop] = jsBool(p[key]);
+        used[key] = p[key];
+      }
+    }
+
+    // Espacement et habillage (multiplicateurs de staffInterval
+    // ou valeurs natives TexSurge).
+    esNum('space-abovestaff', 'minSpaceAboveStaff');
+    esNum('accidental-space', 'accidentalSpaceMultiplier');
+    esNum('condensing', 'condensingTolerance');
+    esNum('min-syllables-lastline', 'minSyllablesLastLine');
+    esNum('min-notes-lastline', 'minNotesLastLine');
+    esNum('dropcap-lines', 'dropCapLines');
+    esEnum('line-breaking', 'lineBreaking', ['greedy', 'optimal']);
+    esEnum('dropcap-position', 'dropCapPosition',
+      ['firsttop', 'firstbaseline', 'lastbaseline', 'lastbottom']);
+    esEnum('dropcap-anchor', 'dropCapAnchor',
+      ['top', 'baseline', 'bottom']);
+    esEnum('translation-centering', 'translationCentering',
+      ['left', 'center']);
+    esEnum('lyric-tie', 'lyricTie',
+      ['space', 'undertie', 'overtie', 'doubletie']);
+    esBool('ledger-heuristic', 'ledgerLineHeuristic');
+    esBool('inclinatum-leaning', 'inclinatumLeaning');
+    esBool('italic-elision', 'italicMeansElision');
+    esBool('repeat-verse', 'repeatVerseNumbers');
+    esBool('lastline-justify', 'lastLineJustified');
+
+    // Couleurs : texte general, annotations, rubriques.
+    var esTextColor = cssColor(p['text-color']);
+    if (esTextColor) {
+      ctxt.textColor = esTextColor;
+      used['text-color'] = esTextColor;
+    }
+    var esAnnColor = cssColor(p['annotation-color']);
+    if (esAnnColor && ctxt.textStyles.annotation) {
+      ctxt.textStyles.annotation.color = esAnnColor;
+      used['annotation-color'] = esAnnColor;
+    }
+    var esRubricColor = cssColor(p['rubric-color']);
+    if (esRubricColor && ctxt.setRubricColor) {
+      ctxt.setRubricColor(esRubricColor);
+      used['rubric-color'] = esRubricColor;
+    }
+
     return used;
   }
 
@@ -508,11 +918,12 @@
   /* ---------- Rendu d'un neume isole (icones palette/aide) ------- */
 
   function renderNeumeSvg(neume, cb, icon) {
+    if (!engineAvailable()) { cb(null); return; }
     var src = 'name:x\n%%\n' + neume + ' a\n';
     try {
       var ctxt = makeContext();
       var mappings = exsurge.Gabc.createMappingsFromSource(
-        ctxt, gabcToExsurge(src));
+        ctxt, gabcToTexsurge(src));
       var score = new exsurge.ChantScore(ctxt, mappings, false);
       score.performLayoutAsync(ctxt, function () {
         score.layoutChantLines(ctxt, 400, function () {
@@ -533,6 +944,22 @@
   var __renderSeq = 0;
   var __lastParams = null;
 
+  /* Largeur de composition du score dans l'apercu :
+   *  - « auto »   : la largeur du panneau (comportement historique) ;
+   *  - « fixed »  : la valeur « width » du JSON (ex. "4.125in"),
+   *    comme la largeur fixe du PDF compose par GregorioTeX.
+   * Persistee en localStorage. */
+  var __widthMode = 'auto';
+  try {
+    __widthMode = localStorage.getItem('gabc-preview-width') || 'auto';
+  } catch (e) {}
+  function setWidthMode(mode) {
+    __widthMode = (mode === 'fixed') ? 'fixed' : 'auto';
+    try { localStorage.setItem('gabc-preview-width', __widthMode); }
+    catch (e) {}
+  }
+  function widthMode() { return __widthMode; }
+
   function renderGabc(src, params, host, done) {
     host = host || document.getElementById('chant');
     __lastParams = params || null;
@@ -548,46 +975,184 @@
       fin();
       return;
     }
+    if (!engineAvailable()) {
+      host.innerHTML = engineMissingMessage();
+      fin();
+      return;
+    }
     var seq = ++__renderSeq;
     var usedParams = {};
     try {
       var ctxt = makeContext();
       usedParams = applyParams(ctxt, params);
-      var code = gabcToExsurge(src);
+      var code = gabcToTexsurge(src);
       var mappings = exsurge.Gabc.createMappingsFromSource(ctxt, code);
-      var useDropCap = !params || params['initial'] !== false;
+      // initial=false dans les parametres -> pas de lettrine.
+      // jsBool gere les chaines "False" (truthy en JS) ; undefined
+      // garde le defaut (lettrine activee).
+      var useDropCap = !params || params['initial'] === undefined
+        ? true : jsBool(params['initial']);
       var score = new exsurge.ChantScore(ctxt, mappings, useDropCap);
       try {
         exsurge.Gabc.applyHeader(
           score, ctxt, new exsurge.GabcHeader(src), {});
       } catch (e) { /* en-tete absent ou invalide */ }
-      score.performLayoutAsync(ctxt, function () {
-        if (seq !== __renderSeq) { fin(); return; }
-        score.layoutChantLines(ctxt, host.clientWidth || 600, function () {
-          if (seq !== __renderSeq) { fin(); return; }
-          host.innerHTML = score.createSvg(ctxt);
-          // Les styles exsurge utilisent fill:currentColor : on fixe
-          // une couleur sombre sur la racine pour ne pas dépendre de
-          // la couleur de texte ambiante (rendu blanc sur blanc sinon).
-          var scoreSvg = host.querySelector('svg');
-          if (scoreSvg) scoreSvg.setAttribute('color', '#111');
+      // « staff-lines: » de l'en-tete a pu ecraser la valeur : le
+      // parametre JSON prime quand il est present (comme le
+      // compositeur TeX qui force \gre@setstafflines). Le reglage doit
+      // aller sur le SCORE : initializeLayout() reecrit
+      // ctxt.staffLineCount depuis score.staffLineCount.
+      if (params) {
+        var slParam = parseInt(params['stafflines'], 10);
+        if (slParam >= 1 && slParam <= 12) {
+          ctxt.staffLineCount = slParam;
+          score.staffLineCount = slParam;
+        }
+      }
+      // Interligne : baselineskip (TeX) est un pas total entre lignes ;
+      // spaceBetweenSystems (TexSurge) est un espace AJOUTE entre
+      // systemes. On mesure le pas vertical reel apres un premier
+      // layout et on corrige une seule fois.
+      var basePx = ptToPx(params && params['size']) || 21.33;
+      var targetPitch = params && dimToPx(params['baselineskip'], basePx);
+      var pitchCorrected = false;
+      // Largeur de composition : panneau (auto) ou « width » du
+      // JSON (fixed), converti en px comme les autres dimensions.
+      var lineWidth = host.clientWidth || 600;
+      if (__widthMode === 'fixed' && params && params['width']) {
+        var fixedW = dimToPx(params['width'], basePx);
+        if (fixedW && fixedW > 0) lineWidth = fixedW;
+      }
+      function finishLayout() {
+        try {
+        host.innerHTML = score.createSvg(ctxt);
+        // chords-visibility=false : equivalent TexSurge de
+        // \gresetabovelinestext{invisible} — on retire les textes
+        // au-dessus de la portee du SVG rendu.
+        if (params && params['chords-visibility'] !== undefined &&
+            !jsBool(params['chords-visibility'])) {
+          host.querySelectorAll('.aboveLinesText')
+            .forEach(function (n) { n.parentNode.removeChild(n); });
+          usedParams['chords-visibility'] = params['chords-visibility'];
+        }
+        // Les styles TexSurge utilisent fill:currentColor : on fixe
+        // une couleur sombre sur la racine pour ne pas dépendre de
+        // la couleur de texte ambiante (rendu blanc sur blanc sinon).
+        var scoreSvg = host.querySelector('svg');
+        if (scoreSvg) {
+          scoreSvg.setAttribute('color', '#111');
+          // En largeur fixe, le SVG garde sa taille naturelle :
+          // #chant defile horizontalement s'il depasse le panneau.
+          scoreSvg.style.maxWidth =
+            (__widthMode === 'fixed') ? 'none' : '';
+        }
+        fin();
+        // Si des polices Google Fonts viennent d'etre demandees,
+        // on re-rend une fois qu'elles sont chargees.
+        if (__googleFontPending && document.fonts) {
+          __googleFontPending = false;
+          var rerender = function () {
+            if (seq === __renderSeq) renderGabc(src, params, host);
+          };
+          if (document.fonts.addEventListener) {
+            document.fonts.addEventListener('loadingdone', rerender,
+              { once: true });
+          } else if (document.fonts.ready) {
+            document.fonts.ready.then(rerender);
+          }
+        }
+        } catch (e) {
+          // Erreur de rendu (donnees invalides, bug moteur) : on
+          // affiche le message au lieu de laisser le callback async
+          // lever une exception hors du try/catch principal.
+          try {
+            host.innerHTML =
+              '<pre>' + String(e && e.stack || e) + '</pre>';
+          } catch (e2) { /* hote detruit */ }
           fin();
-          if (__googleFontPending && document.fonts) {
-            __googleFontPending = false;
-            var rerender = function () {
-              if (seq === __renderSeq) renderGabc(src, params, host);
-            };
-            if (document.fonts.addEventListener) {
-              document.fonts.addEventListener('loadingdone', rerender,
-                { once: true });
-            } else if (document.fonts.ready) {
-              document.fonts.ready.then(rerender);
+        }
+      }
+      function layoutLines() {
+        score.layoutChantLines(ctxt, lineWidth, function () {
+          if (seq !== __renderSeq) { fin(); return; }
+          if (!pitchCorrected && score.lines && score.lines.length) {
+            var si2 = ctxt.staffInterval || 12;
+            var changed = false;
+            // Interligne : baselineskip (TeX) = pas total ; TexSurge
+            // spaceBetweenSystems = espace ajoute entre systemes.
+            if (targetPitch && score.lines.length > 1) {
+              var ys = score.lines.map(function (l) {
+                return l.bounds ? l.bounds.y : 0;
+              });
+              var sum = 0, cnt = 0;
+              for (var i = 1; i < ys.length; i++) {
+                if (ys[i] > ys[i - 1]) { sum += ys[i] - ys[i - 1]; cnt++; }
+              }
+              var avgPitch = cnt ? sum / cnt : 0;
+              var newSbs = (ctxt.spaceBetweenSystems || 0) +
+                (targetPitch - avgPitch) / si2;
+              if (cnt && newSbs >= 0 &&
+                  Math.abs(avgPitch - targetPitch) > 0.5) {
+                ctxt.spaceBetweenSystems = newSbs;
+                usedParams['baselineskip'] = params['baselineskip'];
+                changed = true;
+              }
+            }
+            // Espace portee -> paroles : le bas de portee est a
+            // y = -staffInterval (position 1) ; lyricLineBaseline est
+            // la BASELINE du texte. Comme le kern TeX
+            // (spacelinestext + spacebeneathtext + ...), la cible est
+            // mesuree jusqu'au HAUT de la boite texte : on retranche
+            // l'ascension et on additionne spacebeneathtext.
+            var spLt = params && dimToPx(params['spacelinestext'], basePx);
+            var spBt = params && dimToPx(params['spacebeneathtext'], basePx);
+            var targetGap = (spLt != null || spBt != null)
+              ? (spLt || 0) + (spBt || 0) : null;
+            if (targetGap) {
+              var ascent = lyricAscentPx(ctxt);
+              for (var li = 0; li < score.lines.length; li++) {
+                var ln = score.lines[li];
+                if (ln && ln.lyricLineBaseline > 0) {
+                  // baseline - haut du texte = ascension
+                  var gap = ln.lyricLineBaseline + si2 - ascent;
+                  var newBelow = (ctxt.minSpaceBelowStaff || 0) +
+                    (targetGap - gap) / si2;
+                  if (newBelow >= 0 &&
+                      Math.abs(targetGap - gap) > 0.5) {
+                    ctxt.minSpaceBelowStaff = newBelow;
+                    if (params['spacelinestext'] !== undefined) {
+                      usedParams['spacelinestext'] =
+                        params['spacelinestext'];
+                    }
+                    if (params['spacebeneathtext'] !== undefined) {
+                      usedParams['spacebeneathtext'] =
+                        params['spacebeneathtext'];
+                    }
+                    changed = true;
+                  }
+                  break;
+                }
+              }
+            }
+            if (changed) {
+              pitchCorrected = true;
+              layoutLines();
+              return;
             }
           }
+          finishLayout();
         });
+      }
+      score.performLayoutAsync(ctxt, function () {
+        if (seq !== __renderSeq) { fin(); return; }
+        layoutLines();
       });
     } catch (e) {
-      host.innerHTML = '<pre>' + String(e && e.stack || e) + '</pre>';
+      // textContent : la pile peut contenir du contenu utilisateur.
+      var pre = document.createElement('pre');
+      pre.textContent = String(e && e.stack || e);
+      host.innerHTML = '';
+      host.appendChild(pre);
       fin();
     }
   }
@@ -597,10 +1162,10 @@
   // Dimensions en px a 96 dpi. 'auto' = taille naturelle du score.
   var PAGE_FORMATS = {
     auto:     { label: 'Score seul (taille auto)', w: null,  h: null },
-    a4:       { label: 'A4 portrait',             w: 794,  h: 1123 },
-    a4land:   { label: 'A4 paysage',              w: 1123, h: 794 },
-    letter:   { label: 'Letter portrait',         w: 816,  h: 1056 },
-    letterland:{ label: 'Letter paysage',         w: 1056, h: 816 }
+    a4:       { label: 'A4 portrait (taille réelle)',    w: 794,  h: 1123 },
+    a4land:   { label: 'A4 paysage (taille réelle)',     w: 1123, h: 794 },
+    letter:   { label: 'Letter portrait (taille réelle)',w: 816,  h: 1056 },
+    letterland:{ label: 'Letter paysage (taille réelle)',w: 1056, h: 816 }
   };
 
   function getScoreSvg(host) {
@@ -640,7 +1205,7 @@
       var attrs = 'viewBox="' + vb + '" width="' + Math.round(box.w) +
         '" height="' + Math.round(box.h) + '"';
       var inner = new XMLSerializer().serializeToString(svgEl);
-      // Retire les dimensions imposees par exsurge pour laisser le
+      // Retire les dimensions imposees par TexSurge pour laisser le
       // viewBox faire foi.
       inner = inner.replace(/\s(width|height|style)="[^"]*"/g, '');
       var bgRect = bg
@@ -683,6 +1248,67 @@
       new XMLSerializer().serializeToString(clone) + '</svg>';
   }
 
+  // Formats fixes : pagination a taille reelle. Le score n'est jamais
+  // reduit : s'il depasse la zone utile (page moins marges), il est
+  // decoupe en tuiles — une page par tranche, comme en TeX.
+  function pageTiles(box, fmt) {
+    var margin = 48;
+    var uw = fmt.w - 2 * margin;
+    var uh = fmt.h - 2 * margin;
+    var cols = Math.max(1, Math.ceil(box.w / uw - 1e-6));
+    var rows = Math.max(1, Math.ceil(box.h / uh - 1e-6));
+    var pages = [];
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < cols; c++) {
+        var sx = box.x + c * uw;
+        var sy = box.y + r * uh;
+        var sw = Math.min(uw, box.x + box.w - sx);
+        var sh = Math.min(uh, box.y + box.h - sy);
+        if (sw > 0 && sh > 0) pages.push({ sx: sx, sy: sy, sw: sw, sh: sh });
+      }
+    }
+    return pages.length ? pages : null;
+  }
+
+  // Un document SVG de page affichant la tuile `tile` (coordonnees score)
+  // a taille reelle, centree dans la zone utile.
+  function buildPagedPageSvg(svgEl, fmt, tile, bg) {
+    var margin = 48;
+    var uw = fmt.w - 2 * margin;
+    var uh = fmt.h - 2 * margin;
+    var nx = margin + (uw - tile.sw) / 2;
+    var ny = margin + (uh - tile.sh) / 2;
+
+    var clone = svgEl.cloneNode(true);
+    clone.removeAttribute('width');
+    clone.removeAttribute('height');
+    clone.removeAttribute('style');
+    clone.setAttribute('x', String(nx));
+    clone.setAttribute('y', String(ny));
+    clone.setAttribute('width', String(tile.sw));
+    clone.setAttribute('height', String(tile.sh));
+    clone.setAttribute('viewBox',
+      tile.sx + ' ' + tile.sy + ' ' + tile.sw + ' ' + tile.sh);
+    clone.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+
+    return '<?xml version="1.0" encoding="UTF-8"?>\n' +
+      '<svg xmlns="' + SVG_NS + '" width="' + fmt.w + '" height="' + fmt.h +
+      '" viewBox="0 0 ' + fmt.w + ' ' + fmt.h + '">' +
+      (bg ? '<rect width="' + fmt.w + '" height="' + fmt.h + '" fill="' + bg + '"/>' : '') +
+      new XMLSerializer().serializeToString(clone) + '</svg>';
+  }
+
+  // Pages SVG pour un format fixe (tableau, 1 element si le score tient
+  // sur une page). Retourne null pour 'auto' : une seule page taille
+  // naturelle, geree par buildPageSvg().
+  function buildPagedSvgs(svgEl, fmtKey, bg) {
+    var fmt = PAGE_FORMATS[fmtKey];
+    if (!fmt || !fmt.w) return null;
+    var tiles = pageTiles(scoreBox(svgEl), fmt);
+    if (!tiles) return null;
+    return tiles.map(function (t) { return buildPagedPageSvg(svgEl, fmt, t, bg); });
+  }
+
   function downloadBlob(blob, filename) {
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
@@ -704,14 +1330,33 @@
       'partition';
   }
 
-  // Exporte le SVG du score. bg : '#fff' pour un fond, null = transparent.
+  // Exporte le score. Formats fixes : une page par fichier a taille
+  // reelle (score-p1.png, score-p2.png…) ; 'auto' : une seule image.
+  // Renvoie le nombre de fichiers produits.
   function exportScoreSvg(fmtKey, src, host) {
     var svgEl = getScoreSvg(host);
     if (!svgEl) return Promise.reject(new Error('Aucun score rendu.'));
-    var svgText = buildPageSvg(svgEl, fmtKey || 'auto', '#ffffff');
-    var blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
-    downloadBlob(blob, stemFrom(src, 'score') + '.svg');
-    return Promise.resolve();
+    var fmt = fmtKey || 'auto';
+    var stem = stemFrom(src, 'score');
+    var pages = buildPagedSvgs(svgEl, fmt, '#ffffff');
+    if (!pages) {
+      var blob = new Blob(
+        [buildPageSvg(svgEl, 'auto', '#ffffff')],
+        { type: 'image/svg+xml;charset=utf-8' });
+      downloadBlob(blob, stem + '.svg');
+      return Promise.resolve(1);
+    }
+    var i = 0;
+    var chain = Promise.resolve();
+    pages.forEach(function (text) {
+      chain = chain.then(function () {
+        var suffix = pages.length > 1 ? '-p' + (++i) : '';
+        downloadBlob(new Blob([text], { type: 'image/svg+xml;charset=utf-8' }),
+          stem + suffix + '.svg');
+        return new Promise(function (r) { setTimeout(r, 200); });
+      });
+    });
+    return chain.then(function () { return pages.length; });
   }
 
   // Rasterise le SVG (page formatee ou auto) dans un canvas.
@@ -765,6 +1410,46 @@
     });
   }
 
+  // Rasterise en canvas : format fixe → une page par tuile (taille
+  // reelle) ; 'auto' → une seule image taille naturelle.
+  function rasterizePaged(fmtKey, scale, bg) {
+    var svgEl = getScoreSvg();
+    if (!svgEl) return Promise.reject(new Error('Aucun score rendu.'));
+    var fmt = PAGE_FORMATS[fmtKey] || PAGE_FORMATS.auto;
+    if (fmt.w) {
+      var pxW = fmt.w * scale;
+      var pxH = fmt.h * scale;
+      var pages = buildPagedSvgs(svgEl, fmtKey, bg || null) || [];
+      var canvases = [];
+      var chain = Promise.resolve();
+      pages.forEach(function (text) {
+        chain = chain.then(function () {
+          return svgToCanvas(text, pxW, pxH, bg).then(function (c) {
+            canvases.push(c);
+          });
+        });
+      });
+      return chain.then(function () { return canvases; });
+    }
+    return rasterize(fmtKey, scale, bg).then(function (c) { return [c]; });
+  }
+
+  // Telecharge plusieurs images en sequence (une par page). Renvoie le
+  // nombre de fichiers. Le petit delai evite le blocage multi-download.
+  function downloadImages(canvases, stem, ext, type, quality) {
+    var i = 0;
+    function next() {
+      if (i >= canvases.length) return Promise.resolve(canvases.length);
+      var suffix = canvases.length > 1 ? '-p' + (i + 1) : '';
+      var canvas = canvases[i++];
+      return canvasToBlob(canvas, type, quality).then(function (b) {
+        downloadBlob(b, stem + suffix + '.' + ext);
+        return new Promise(function (r) { setTimeout(r, 350); }).then(next);
+      });
+    }
+    return next();
+  }
+
   function canvasToBlob(c, type, quality) {
     return new Promise(function (resolve, reject) {
       c.toBlob(function (b) {
@@ -776,17 +1461,19 @@
 
   function exportScorePng(fmtKey, src, scale) {
     scale = scale || 2;
-    return rasterize(fmtKey || 'auto', scale, '#ffffff')
-      .then(function (c) { return canvasToBlob(c, 'image/png'); })
-      .then(function (b) { downloadBlob(b, stemFrom(src, 'score') + '.png'); });
+    var stem = stemFrom(src, 'score');
+    return rasterizePaged(fmtKey || 'auto', scale, '#ffffff')
+      .then(function (cs) { return downloadImages(cs, stem, 'png', 'image/png'); });
   }
 
   function exportScoreJpeg(fmtKey, src, scale, quality) {
     scale = scale || 2;
     quality = quality == null ? 0.92 : quality;
-    return rasterize(fmtKey || 'auto', scale, '#ffffff')
-      .then(function (c) { return canvasToBlob(c, 'image/jpeg', quality); })
-      .then(function (b) { downloadBlob(b, stemFrom(src, 'score') + '.jpg'); });
+    var stem = stemFrom(src, 'score');
+    return rasterizePaged(fmtKey || 'auto', scale, '#ffffff')
+      .then(function (cs) {
+        return downloadImages(cs, stem, 'jpg', 'image/jpeg', quality);
+      });
   }
 
   /* ---------- API publique --------------------------------------- */
@@ -795,17 +1482,21 @@
     renderGabc: renderGabc,
     renderNeumeSvg: renderNeumeSvg,
     applyParams: applyParams,
-    gabcToExsurge: gabcToExsurge,
+    gabcToTexsurge: gabcToTexsurge,
     listSystemFonts: listSystemFonts,
     listSystemFontsAsync: listSystemFontsAsync,
     fontExists: fontExists,
     PAGE_FORMATS: PAGE_FORMATS,
     getScoreSvg: getScoreSvg,
     buildPageSvg: buildPageSvg,
+    buildPagedSvgs: buildPagedSvgs,
     rasterize: rasterize,
+    rasterizePaged: rasterizePaged,
     exportScoreSvg: exportScoreSvg,
     exportScorePng: exportScorePng,
     exportScoreJpeg: exportScoreJpeg,
-    makeContext: makeContext
+    makeContext: makeContext,
+    setWidthMode: setWidthMode,
+    widthMode: widthMode
   };
 })();

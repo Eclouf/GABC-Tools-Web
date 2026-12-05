@@ -158,6 +158,30 @@ input[type="checkbox"] { accent-color: var(--accent); width: 15px; height: 15px;
 .ed-toolbar .spacer { flex: 1; }
 .ed-toolbar label { color: var(--text-dim); font-size: 12px; }
 
+/* Recherche GregoBase */
+.gb-search { position: relative; }
+.gb-search input {
+  width: 190px; padding: 5px 9px; font-size: 12px;
+}
+.gb-results {
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 60;
+  width: 300px; max-height: 190px; overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 4px; box-shadow: 0 6px 18px rgba(0,0,0,.45);
+}
+.gb-results .gb-item {
+  display: block; width: 100%; text-align: left;
+  padding: 7px 10px; background: none; border: none;
+  border-bottom: 1px solid var(--border);
+  color: var(--text); font-size: 12px; cursor: pointer;
+}
+.gb-results .gb-item:last-child { border-bottom: none; }
+.gb-results .gb-item:hover, .gb-results .gb-item.sel { background: #383c46; }
+.gb-results .gb-item .gb-inc { font-weight: 600; }
+.gb-results .gb-item .gb-meta { color: var(--text-dim); font-size: 11px; margin-left: 6px; }
+.gb-results .gb-empty { padding: 9px 10px; color: var(--text-dim); font-size: 12px; }
+.gb-results .gb-loading { padding: 9px 10px; color: var(--text-dim); font-size: 12px; }
+
 .ed-body { flex: 1; display: flex; min-height: 0; }
 
 /* Palette symboles */
@@ -295,6 +319,11 @@ input[type="checkbox"] { accent-color: var(--accent); width: 15px; height: 15px;
   border: 1px solid var(--border); cursor: pointer;
 }
 .swatch.active { outline: 2px solid var(--accent); outline-offset: 1px; }
+.swatch-none {
+  display: flex; align-items: center; justify-content: center;
+  color: var(--text-dim); font-size: 11px; line-height: 1;
+  background: var(--surface-2);
+}
 .param-row input[type="text"], .param-row input[type="number"],
 .param-row select { width: 55%; padding: 3px 6px; font-size: 12px; }
 .param-row input[type="checkbox"] { width: auto; }

@@ -4,52 +4,164 @@
   <strong>gabc-tools — site web</strong>
 </p>
 
-Site vitrine et éditeur en ligne pour **gabc-tools**, l'outil de gestion de
-fichiers `.gabc` et de création de partitions grégoriennes (Python /
-PySide6 / LuaLaTeX côté bureau ; HTML/JS côté web).
+Éditeur de partitions grégoriennes **100 % dans le navigateur** :
+écrivez du GABC, prévisualisez le score en SVG grâce à
+[TexSurge](https://github.com/msergent/TexSurge), ajustez la mise en
+page via un panneau de paramètres JSON, et exportez en SVG, PNG ou
+JPEG — y compris en **pages A4/Letter à taille réelle** pour les
+partitions longues.
+
+Ce dépôt est le site vitrine web de **gabc-tools**, l'outil de gestion
+de fichiers `.gabc` et de création de partitions (Python / PySide6 /
+LuaLaTeX côté bureau ; HTML/JS côté web).
+
+## Fonctionnalités
+
+- **Éditeur de source** — CodeMirror 5 avec coloration syntaxique GABC/TeX
+  (port de `views/highlighter.py`), palette de symboles (neumes, barres,
+  épisses, custodes, mora…) avec aperçu dessiné dans chaque bouton,
+  modes d'insertion (brut, parole, groupe complexe, paire).
+- **Aperçu temps réel** — rendu SVG par TexSurge, taille réglable,
+  styles de base modifiables.
+- **Recherche GregoBase** — ~21 000 partitions indexées (incipit,
+  office-part, mode, **source/édition** : Solesmes, Dominicain,
+  Cistercien…) ; sélection → téléchargement du `.gabc` et ouverture
+  directe dans l'éditeur.
+- **Paramètres JSON (`Typo.json`)** — panneau complet généré depuis le
+  schéma `params-data.js` (mise en page, couleurs, glyphes, lignes de
+  paroles…), lecture/écriture dans le dossier de travail, et
+  `lastline-justify`, `divider-color`, etc. Certains paramètres sont
+  **aperçu seul** (pas d'équivalent GregorioTeX — voir `docs/`).
+- **Export** — SVG, PNG ou JPEG. Formats `auto` (taille naturelle) ou
+  **A4, A4 paysage, Letter, Letter paysage à taille réelle** : une
+  partition trop grande est découpée en **plusieurs pages**
+  (`partition-p1.png`, `partition-p2.png`…) au lieu d'être réduite.
+- **Outils** — nettoyage GABC (`CleanGABC`), aide contextuelle des
+  symboles, FAQ, sauvegarde JSON ciblée (`showSaveFilePicker` quand
+  disponible → plus de `Typo (1).json`, `Typo (2).json`…).
+
+## Pages
+
+| Fichier | Rôle |
+|---|---|
+| `index.html` | Page de présentation |
+| `editor.html` | Éditeur complet (source + aperçu + paramètres) |
+| `aide.html` | Aide et référence des symboles GABC |
+| `faq.html` | Foire aux questions |
 
 ## Arborescence
 
 ```
 ├── index.html                  # page de présentation
 ├── editor.html                 # éditeur de source web
+├── aide.html                   # aide symboles
+├── faq.html                    # FAQ
+├── server.mjs                  # serveur local + proxy GregoBase
 ├── docs/                       # documentation technique
-│   ├── PARAMETRES.md           # paramètres JSON ↔ ExSurge
+│   ├── PARAMETRES.md           # paramètres JSON ↔ TexSurge
 │   ├── PARAMETRES-CORRESPONDANCE.md
-│   ├── GREGORIOTEX-EXSURGE.md  # référence GregorioTeX ↔ ExSurge
+│   ├── GREGORIOTEX-TEXSURGE.md  # référence GregorioTeX ↔ TexSurge
 │   └── SYNTHESE-PARAMETRES.md  # synthèse 3 sources
+├── tests/
+│   └── smoke.mjs               # test de fumée Node (rendu SVG)
+├── tools/
+│   └── build-gregobase-meta.mjs# régénère assets/data/gregobase-meta.json
 └── assets/
     ├── css/                    # style.css + gabc-themes.css
     ├── js/                     # modules de l'éditeur
-    ├── vendor/                 # exsurge.min.js + codemirror/
+    ├── data/
+    │   └── gregobase-meta.json # index id → version/mode (~21k chants)
+    ├── vendor/                 # texsurge.min.js + codemirror/
     ├── img/                    # logos
     └── screenshots/            # captures version bureau
 ```
 
 ## Modules (`assets/js/`)
 
-- `preview.js` — extrait de `preview.html` : `renderGabc`,
-  `renderNeumeSvg`, `applyParams`, exports SVG/PNG/JPEG.
-- `gabc-mode.js` — coloration syntaxique GABC/TeX (port de
-  `views/highlighter.py`).
-- `palette-data.js` — table `PALETTE_SECTIONS` et icônes canvas
-  (port de `views/source_editor.py`).
-- `params-data.js` — schéma `default_param` / `PREVIEW_PARAMS`
-  (port de `core/composer.py` et `views/json_params.py`).
+- `preview.js` — `renderGabc`, `applyParams`, exports SVG/PNG/JPEG
+  avec pagination multi-pages (`pageTiles`, `buildPagedPageSvg`,
+  `rasterizePaged`).
+- `editor.js` — orchestration : fichiers, aperçu, paramètres,
+  sauvegarde JSON, recherche GregoBase, palette, export.
+- `gregobase.js` — recherche dans l'index GregoBase
+  (`csv.php` + `gregobase-meta.json`), récupération du `.gabc` via
+  `download.php?id=N&format=gabc&elem=1`.
+- `gabc-mode.js` — coloration syntaxique GABC/TeX.
+- `palette-data.js` — `PALETTE_SECTIONS` et icônes canvas.
+- `params-data.js` — schéma `default_param`, `PREVIEW_PARAMS`,
+  `PARAM_SECTIONS`.
 - `cleaner.js` — port JS de `core/cleaner.py` (`CleanGABC`).
-- `editor.js` — orchestration de l'éditeur (fichiers, aperçu,
-  paramètres, export, aide symboles).
 
-Vendor : `assets/vendor/exsurge.min.js` (moteur de rendu SVG des
-neumes) et `assets/vendor/codemirror/` (CodeMirror 5, MIT).
+Vendor : `assets/vendor/texsurge.min.js` (moteur de rendu SVG des
+neumes, ex-ExSurge) et `assets/vendor/codemirror/` (CodeMirror 5, MIT).
 
 ## Fonctionnement
 
-100 % statique : aucun backend. L'aperçu du score est rendu côté client
-par ExSurge en SVG. Les fichiers s'ouvrent via la File System Access API
-(Chrome/Edge) ou `<input type=file>` ; l'enregistrement se fait par
-écriture directe (si possible) ou téléchargement. `Typo.json` est lu et
-réécrit dans le dossier quand le navigateur le permet.
+Quasi statique : **aucun backend applicatif**. Le score est rendu côté
+client par TexSurge en SVG ; les paramètres sont appliqués au contexte
+de rendu (`ChantContext`) avant la pagination.
+
+- **Fichiers** — ouverture via la File System Access API
+  (Chrome/Edge : dossier entier, réécriture directe) ou
+  `<input type=file>` ; sinon enregistrement par téléchargement.
+- **`Typo.json`** — lu depuis le dossier quand le navigateur le permet ;
+  sinon `showSaveFilePicker` mémorise l'emplacement choisi et les
+  enregistrements suivants écrasent le même fichier.
+- **GregoBase** — nécessite le proxy de `server.mjs` (voir ci-dessous) ;
+  l'index (`csv.php`, ~800 Ko) est téléchargé une fois puis mis en
+  cache, les métadonnées (version/mode) viennent du JSON statique
+  `assets/data/gregobase-meta.json` (fonctionne même sans proxy).
+
+### Serveur local
+
+```
+node server.mjs [port]     # défaut : 8899
+```
+
+Sert les fichiers statiques **et** proxifie `/api/gregobase/*` vers
+`https://gregobase.selapa.net/*` — nécessaire car GregoBase n'expose
+aucun en-tête CORS. Le proxy est restreint à une whitelist
+d'endpoints (`csv`, `download`, `chant`, `incipit`, `usage`, `tag`,
+`source`, `updates.php`) et le serveur bloque les traversées de
+chemin (`..`, liens symboliques) avec `403`.
+
+Sans ce serveur, tout fonctionne **sauf** la recherche GregoBase
+(erreur CORS explicite — notamment sur GitHub Pages, où le site
+reste pleinement utilisable sinon).
+
+## Navigateurs
+
+- **Recommandé : Chrome / Edge** — File System Access API complète
+  (dossier, `showSaveFilePicker`, réécriture directe).
+- **Firefox** — l'éditeur fonctionne, mais des soucis d'affichage ont
+  été observés (icônes de la palette, export canvas). Préférez un
+  autre navigateur pour un usage intensif.
+- Après chaque mise à jour des assets (`?v=N` dans les HTML), faites
+  **Ctrl+F5** pour vider le cache.
+
+## Développement
+
+```
+node server.mjs            # serveur de dev sur :8899
+node tests/smoke.mjs       # test de fumée : rendu SVG via TexSurge
+node tools/build-gregobase-meta.mjs   # régénère l'index des versions
+```
+
+Les assets versionnés (`?v=N`) doivent être bumpés à chaque
+modification de `assets/js/*.js`, `assets/css/*.css` et
+`assets/vendor/texsurge.min.js` — penser à mettre à jour `editor.html`
+**et** `aide.html`.
+
+Le moteur TexSurge vit dans un dépôt séparé ; après l'avoir modifié
+(`npm run build`), copier `dist/texsurge.min.js` vers
+`assets/vendor/` et régénérer les snapshots (`vitest run -u`).
+
+## Sécurité
+
+Audit réalisé : pas de secrets dans le dépôt ; les paroles GABC sont
+échappées dans le SVG ; pas d'`eval`/`innerHTML` sur données
+utilisateur ; le serveur local est en HTTP localhost uniquement
+(le HTTPS est assuré par GitHub Pages en production).
 
 ## Déploiement (GitHub Pages)
 
@@ -58,4 +170,17 @@ Le workflow `.github/workflows/pages.yml` déploie la racine du dépôt :
 1. GitHub → **Settings → Pages → Source : GitHub Actions**.
 2. Pousser sur `main` : le workflow publie le site automatiquement.
 
-Aucun build n'est nécessaire.
+Aucun build n'est nécessaire. **Limite** : pas de proxy possible en
+statique pur → la recherche GregoBase y est indisponible (le reste
+de l'éditeur fonctionne normalement).
+
+## Documentation
+
+- `docs/PARAMETRES.md` — référence des paramètres JSON et leur
+  implémentation TexSurge.
+- `docs/PARAMETRES-CORRESPONDANCE.md` — correspondance
+  paramètre ↔ commande GregorioTeX.
+- `docs/SYNTHESE-PARAMETRES.md` — synthèse des trois sources
+  (JSON, TeX, aperçu).
+- `docs/GREGORIOTEX-TEXSURGE.md` — référence croisée
+  GregorioTeX ↔ TexSurge.
