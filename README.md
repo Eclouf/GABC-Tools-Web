@@ -217,6 +217,8 @@ dépôt reste léger et le dump est toujours la version la plus récente.
 
 ## Documentation
 
+- `docs/PARAMETRES-DEFAUT.md` — valeurs par défaut de tous les
+  paramètres et état effectif au démarrage.
 - `docs/PARAMETRES.md` — référence des paramètres JSON et leur
   implémentation TexSurge.
 - `docs/PARAMETRES-CORRESPONDANCE.md` — correspondance
