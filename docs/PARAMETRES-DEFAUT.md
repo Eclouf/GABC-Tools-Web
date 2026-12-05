@@ -65,7 +65,7 @@ Ces réglages ne font **pas** partie de `Typo.json` :
 | `lineheightexpansion` | `variable` |
 | `clef` | `visible` |
 | `eolcustos` | `auto` |
-| `spacebeforeeolcustos` | `7pt` |
+| `spacebeforeeolcustos` | `0pt` |
 | `ledger-heuristic` | oui (true) |
 
 ### Mode & texte

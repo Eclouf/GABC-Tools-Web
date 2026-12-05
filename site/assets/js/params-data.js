@@ -37,7 +37,7 @@
     "lineheightexpansion":              "variable",
     "clef":                             "visible",
     "eolcustos":                        "auto",
-    "spacebeforeeolcustos":             "7pt",
+    "spacebeforeeolcustos":             "0pt",
     "ledger-heuristic":              true,
 
     // ---------- Mode & texte ----------
