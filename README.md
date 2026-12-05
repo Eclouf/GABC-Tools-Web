@@ -168,13 +168,12 @@ utilisateur ; le serveur local est en HTTP localhost uniquement
 
 ## Déploiement (GitHub Pages)
 
-Le site vit dans `site/` : avec **Settings → Pages → Source :
-GitHub Actions** ou « Deploy from a branch », les pages sont alors
-servies sous `/<site>/…` (ex. `/GABC-Tools-Web/site/editor.html`).
+Le workflow `.github/workflows/pages.yml` déploie le dossier `site/`
+**à la racine du domaine** à chaque push sur `main` :
 
-Pour servir `site/` **à la racine** du domaine Pages, ajouter un
-workflow `.github/workflows/pages.yml` qui déploie le dossier
-`site/` (upload-pages-artifact avec `path: site`).
+1. GitHub → **Settings → Pages → Source : GitHub Actions**.
+2. Pousser sur `main` : le workflow publie le site automatiquement
+   (`https://<user>.github.io/GABC-Tools-Web/`).
 
 Aucun build n'est nécessaire. **Limite** : pas de proxy possible en
 statique pur → la recherche GregoBase y est indisponible (le reste
