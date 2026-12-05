@@ -57,13 +57,15 @@ LuaLaTeX côté bureau ; HTML/JS côté web).
 ├── aide.html                   # aide symboles
 ├── faq.html                    # FAQ
 ├── server.mjs                  # serveur local + proxy GregoBase
+├── .gitignore
 ├── docs/                       # documentation technique
 │   ├── PARAMETRES.md           # paramètres JSON ↔ TexSurge
 │   ├── PARAMETRES-CORRESPONDANCE.md
 │   ├── GREGORIOTEX-TEXSURGE.md  # référence GregorioTeX ↔ TexSurge
 │   └── SYNTHESE-PARAMETRES.md  # synthèse 3 sources
 ├── tests/
-│   └── smoke.mjs               # test de fumée Node (rendu SVG)
+│   ├── smoke.mjs               # test de fumée Node (rendu SVG)
+│   └── fixtures/               # exemples de test (test-exemple.gabc, test-Typo.json)
 ├── tools/
 │   └── build-gregobase-meta.mjs# régénère assets/data/gregobase-meta.json
 └── assets/

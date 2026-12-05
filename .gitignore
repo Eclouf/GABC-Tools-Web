@@ -1,0 +1,15 @@
+# OS / éditeurs
+Thumbs.db
+.DS_Store
+Desktop.ini
+*.log
+
+# Dépendances / builds
+node_modules/
+dist/
+
+# Archives
+*.zip
+
+# Données utilisateur (Typo.json vit dans les dossiers de partitions)
+Typo.json
