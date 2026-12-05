@@ -13,3 +13,11 @@ dist/
 
 # Données utilisateur (Typo.json vit dans les dossiers de partitions)
 Typo.json
+
+# Données GregoBase générées au déploiement (tools/build-gregobase-site.mjs)
+site/assets/gabc/
+site/assets/data/gregobase-index.json
+
+# Cache de téléchargement local pour les outils
+*.sql
+tools/.cache/

@@ -26,6 +26,21 @@ jobs:
       - name: Configure Pages
         uses: actions/configure-pages@v5
 
+      # Données GregoBase statiques : index de recherche + un .gabc par
+      # chant, générés depuis le dump officiel (CC0) — indispensable
+      # puisque Pages n'a pas de backend pour le proxy /api/gregobase/.
+      # Ces fichiers sont gitignorés : ils n'alourdissent pas le dépôt.
+      - name: Fetch GregoBase dump
+        run: |
+          mkdir -p tools/.cache
+          curl -fsSL -o tools/.cache/gregobase_online.sql \
+            https://raw.githubusercontent.com/gregorio-project/GregoBase/master/gregobase_online.sql
+          curl -fsSL -o tools/.cache/txt.php \
+            https://raw.githubusercontent.com/gregorio-project/GregoBase/master/include/txt.php
+
+      - name: Build GregoBase site data
+        run: node tools/build-gregobase-site.mjs tools/.cache/gregobase_online.sql tools/.cache/txt.php
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:

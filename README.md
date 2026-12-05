@@ -61,7 +61,9 @@ LuaLaTeX côté bureau ; HTML/JS côté web).
 │       ├── css/                # style.css + gabc-themes.css
 │       ├── js/                 # modules de l'éditeur
 │       ├── data/
-│       │   └── gregobase-meta.json  # index id → version/mode (~21k chants)
+│       │   ├── gregobase-meta.json   # index id → version/mode (~21k chants)
+│       │   └── gregobase-index.json  # index de recherche (généré, gitignoré)
+│       ├── gabc/             # un .gabc par chant (généré, gitignoré ~20 Mo)
 │       ├── vendor/             # texsurge.min.js + codemirror/
 │       ├── img/                # logos
 │       └── screenshots/        # captures version bureau
@@ -76,7 +78,8 @@ LuaLaTeX côté bureau ; HTML/JS côté web).
 │   ├── smoke.mjs               # test de fumée Node (rendu SVG)
 │   └── fixtures/               # exemples de test (test-exemple.gabc, test-Typo.json)
 └── tools/
-    └── build-gregobase-meta.mjs# régénère site/assets/data/gregobase-meta.json
+    ├── build-gregobase-meta.mjs# régénère gregobase-meta.json (version/mode)
+    └── build-gregobase-site.mjs# génère gregobase-index.json + assets/gabc/*.gabc
 ```
 
 ## Modules (`site/assets/js/`)
@@ -86,9 +89,12 @@ LuaLaTeX côté bureau ; HTML/JS côté web).
   `rasterizePaged`).
 - `editor.js` — orchestration : fichiers, aperçu, paramètres,
   sauvegarde JSON, recherche GregoBase, palette, export.
-- `gregobase.js` — recherche dans l'index GregoBase
-  (`csv.php` + `gregobase-meta.json`), récupération du `.gabc` via
-  `download.php?id=N&format=gabc&elem=1`.
+- `gregobase.js` — recherche GregoBase : d'abord l'index statique
+  `assets/data/gregobase-index.json` (~21 000 chants, généré au
+  déploiement), sinon le proxy `csv.php` en local ; les métadonnées
+  version/mode viennent de `gregobase-meta.json`. Le `.gabc` est lu
+  depuis `assets/gabc/<id>.gabc` (identique à
+  `download.php?id=N&format=gabc&elem=1`), sinon via le proxy.
 - `gabc-mode.js` — coloration syntaxique GABC/TeX.
 - `palette-data.js` — `PALETTE_SECTIONS` et icônes canvas.
 - `params-data.js` — schéma `default_param`, `PREVIEW_PARAMS`,
@@ -110,10 +116,29 @@ de rendu (`ChantContext`) avant la pagination.
 - **`Typo.json`** — lu depuis le dossier quand le navigateur le permet ;
   sinon `showSaveFilePicker` mémorise l'emplacement choisi et les
   enregistrements suivants écrasent le même fichier.
-- **GregoBase** — nécessite le proxy de `server.mjs` (voir ci-dessous) ;
-  l'index (`csv.php`, ~800 Ko) est téléchargé une fois puis mis en
-  cache, les métadonnées (version/mode) viennent du JSON statique
-  `site/assets/data/gregobase-meta.json` (fonctionne même sans proxy).
+- **GregoBase** — fonctionne partout : sur GitHub Pages, les données
+  statiques générées (`gregobase-index.json` + `assets/gabc/*.gabc`)
+  sont servies directement ; en local, `server.mjs` peut aussi
+  proxifier `gregobase.selapa.net` (GregoBase n'expose aucun en-tête
+  CORS). Le JS essaie le statique d'abord, puis le proxy en repli —
+  la recherche fonctionne donc avec ou sans serveur, et avec ou sans
+  fichiers générés.
+
+### Données GregoBase (génération)
+
+Le site déployé embarque une copie statique de GregoBase, produite
+par `tools/build-gregobase-site.mjs` à partir du dump SQL officiel
+(`gregorio-project/GregoBase`, licence CC0) :
+
+```
+node tools/build-gregobase-site.mjs <gregobase_online.sql> [txt.php]
+```
+
+Elle écrit `site/assets/data/gregobase-index.json` (id, incipit,
+usage, version, mode) et `site/assets/gabc/<id>.gabc` (~20 850
+fichiers, sortie identique à `download.php?…&elem=1`). Ces fichiers
+sont **gitignorés** — le workflow Pages les génère à chaque
+déploiement, sans alourdir le dépôt.
 
 ### Serveur local
 
@@ -122,15 +147,15 @@ node server.mjs [port]     # défaut : 8899
 ```
 
 Sert `site/` (fichiers statiques) **et** proxifie `/api/gregobase/*` vers
-`https://gregobase.selapa.net/*` — nécessaire car GregoBase n'expose
-aucun en-tête CORS. Le proxy est restreint à une whitelist
+`https://gregobase.selapa.net/*` — utile pour tester sans régénérer
+les données et pour accéder aux endpoints non couverts par le dump
+(`chant`, `tag`, `source`…). Le proxy est restreint à une whitelist
 d'endpoints (`csv`, `download`, `chant`, `incipit`, `usage`, `tag`,
 `source`, `updates.php`) et le serveur bloque les traversées de
 chemin (`..`, liens symboliques) avec `403`.
 
-Sans ce serveur, tout fonctionne **sauf** la recherche GregoBase
-(erreur CORS explicite — notamment sur GitHub Pages, où le site
-reste pleinement utilisable sinon).
+Sans ce serveur, tout fonctionne quand même (fichiers statiques) ;
+sans les fichiers générés non plus, via le proxy.
 
 ## Navigateurs
 
@@ -148,6 +173,8 @@ reste pleinement utilisable sinon).
 node server.mjs            # serveur de dev sur :8899
 node tests/smoke.mjs       # test de fumée : rendu SVG via TexSurge
 node tools/build-gregobase-meta.mjs   # régénère l'index des versions
+# node tools/build-gregobase-site.mjs dump.sql [txt.php]
+#   → index de recherche + assets/gabc/*.gabc (nécessite le dump SQL)
 ```
 
 Les assets versionnés (`?v=N`) doivent être bumpés à chaque
@@ -172,12 +199,17 @@ Le workflow `.github/workflows/pages.yml` déploie le dossier `site/`
 **à la racine du domaine** à chaque push sur `main` :
 
 1. GitHub → **Settings → Pages → Source : GitHub Actions**.
-2. Pousser sur `main` : le workflow publie le site automatiquement
+2. Le workflow télécharge le dump SQL officiel de GregoBase
+   (`gregorio-project/GregoBase`, CC0) et exécute
+   `tools/build-gregobase-site.mjs` → index de recherche + un `.gabc`
+   par chant, générés dans `site/` avant l'upload.
+3. Pousser sur `main` : le site est publié automatiquement
    (`https://<user>.github.io/GABC-Tools-Web/`).
 
-Aucun build n'est nécessaire. **Limite** : pas de proxy possible en
-statique pur → la recherche GregoBase y est indisponible (le reste
-de l'éditeur fonctionne normalement).
+**La recherche GregoBase fonctionne donc aussi sur GitHub Pages** —
+aucun backend requis : les ~21 000 partitions sont servies en fichiers
+statiques. Ces fichiers sont gitignorés (~20 Mo) : le dépôt reste
+léger et le dump est toujours la version la plus récente.
 
 ## Documentation
 

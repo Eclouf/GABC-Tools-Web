@@ -1,10 +1,15 @@
 /* Recherche de partitions sur GregoBase (https://gregobase.selapa.net).
  *
- * Deux endpoints utilises, via le proxy /api/gregobase/ de server.mjs
- * (le site n'envoie pas d'en-tetes CORS) :
- *   - csv.php            : export CSV « usage,incipit,id » de toutes
- *                          les partitions — index de recherche ;
- *   - download.php       : ?id=N&format=gabc&elem=1 → fichier .gabc.
+ * Deux sources, par ordre de preference :
+ *   1. fichiers statiques generes au deploiement par
+ *      tools/build-gregobase-site.mjs (fonctionne sur GitHub Pages,
+ *      sans backend) :
+ *        - assets/data/gregobase-index.json : [id,incipit,usage,version,mode]
+ *        - assets/gabc/<id>.gabc             : equivalent de download.php
+ *   2. proxy /api/gregobase/ de server.mjs (dev local), puis acces
+ *      direct en dernier repli :
+ *        - csv.php      : export CSV « usage,incipit,id »
+ *        - download.php : ?id=N&format=gabc&elem=1
  *
  * API : window.GABCGregobase = { ensureIndex, search, loadGabc }.
  */
@@ -77,31 +82,62 @@
       .replace(/[^a-z0-9]+/g, ' ').trim();
   }
 
-  // Charge l'index une seule fois (csv.php chez GregoBase).
+  // Charge l'index une seule fois : d'abord le JSON statique genere au
+  // deploiement (gitignore, ~1,2 Mo), sinon csv.php via le proxy.
   function ensureIndex() {
     if (chants) return Promise.resolve(chants);
     if (!indexPromise) {
-      indexPromise = fetchGb('/csv.php').then(function (csv) {
-        var rows = parseCsv(csv);
-        var list = [];
-        for (var i = 0; i < rows.length; i++) {
-          var r = rows[i];
-          var id = parseInt(r[2], 10);
-          if (!id) continue;
-          list.push({
-            id: id,
-            usage: (r[0] || '').trim(),
-            incipit: (r[1] || '').trim()
-          });
-        }
-        chants = list;
-        return list;
-      }).catch(function (e) {
-        indexPromise = null;
-        throw e;
-      });
+      indexPromise = fetch('assets/data/gregobase-index.json')
+        .then(function (r) {
+          if (!r.ok) throw new Error('index statique HTTP ' + r.status);
+          return r.json();
+        })
+        .then(function (rows) {
+          var list = [], mmap = new Map();
+          for (var i = 0; i < rows.length; i++) {
+            var r = rows[i];
+            var id = parseInt(r[0], 10);
+            if (!id) continue;
+            list.push({
+              id: id,
+              incipit: r[1] || '',
+              usage: r[2] || '',
+              version: r[3] || '',
+              mode: r[4] || ''
+            });
+            mmap.set(id, [r[3] || '', r[4] || '']);
+          }
+          chants = list;
+          meta = mmap; // desamorce ensureMeta()
+          return list;
+        })
+        .catch(function () { return ensureIndexRemote(); })
+        .catch(function (e) {
+          indexPromise = null;
+          throw e;
+        });
     }
     return indexPromise;
+  }
+
+  // Repli : csv.php chez GregoBase via le proxy local.
+  function ensureIndexRemote() {
+    return fetchGb('/csv.php').then(function (csv) {
+      var rows = parseCsv(csv);
+      var list = [];
+      for (var i = 0; i < rows.length; i++) {
+        var r = rows[i];
+        var id = parseInt(r[2], 10);
+        if (!id) continue;
+        list.push({
+          id: id,
+          usage: (r[0] || '').trim(),
+          incipit: (r[1] || '').trim()
+        });
+      }
+      chants = list;
+      return list;
+    });
   }
 
   // Recherche par sous-chaine sur l'incipit et l'usage (accents
@@ -168,15 +204,27 @@
 
   /* ---------- Telechargement .gabc ---------- */
 
-  // Retourne le texte du .gabc (en-tetes GregoBase + notation).
+  // Retourne le texte du .gabc (en-tetes GregoBase + notation) :
+  // assets/gabc/<id>.gabc d'abord (statique, site deploye), puis
+  // download.php via le proxy en repli (dev local).
   function loadGabc(id) {
-    return fetchGb('/download.php?id=' + encodeURIComponent(id) +
-      '&format=gabc&elem=1').then(function (text) {
+    function viaProxy() {
+      return fetchGb('/download.php?id=' + encodeURIComponent(id) +
+        '&format=gabc&elem=1');
+    }
+    function check(text) {
       if (!text || text.indexOf('%%') < 0) {
         throw new Error('partition sans notation GABC');
       }
       return text;
-    });
+    }
+    return fetch('assets/gabc/' + encodeURIComponent(id) + '.gabc')
+      .then(function (r) {
+        if (!r.ok) throw new Error('statique HTTP ' + r.status);
+        return r.text();
+      })
+      .then(check)
+      .catch(function () { return viaProxy().then(check); });
   }
 
   window.GABCGregobase = {
