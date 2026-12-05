@@ -63,7 +63,7 @@ LuaLaTeX côté bureau ; HTML/JS côté web).
 │       ├── data/
 │       │   ├── gregobase-meta.json   # index id → version/mode (~21k chants)
 │       │   └── gregobase-index.json  # index de recherche (généré, gitignoré)
-│       ├── gabc/             # un .gabc par chant (généré, gitignoré ~20 Mo)
+│       ├── gabc/             # shards .json.gz de ~200 chants (généré, ~5 Mo)
 │       ├── vendor/             # texsurge.min.js + codemirror/
 │       ├── img/                # logos
 │       └── screenshots/        # captures version bureau
@@ -79,7 +79,7 @@ LuaLaTeX côté bureau ; HTML/JS côté web).
 │   └── fixtures/               # exemples de test (test-exemple.gabc, test-Typo.json)
 └── tools/
     ├── build-gregobase-meta.mjs# régénère gregobase-meta.json (version/mode)
-    └── build-gregobase-site.mjs# génère gregobase-index.json + assets/gabc/*.gabc
+    └── build-gregobase-site.mjs# génère index + shards assets/gabc/*.json.gz
 ```
 
 ## Modules (`site/assets/js/`)
@@ -93,8 +93,10 @@ LuaLaTeX côté bureau ; HTML/JS côté web).
   `assets/data/gregobase-index.json` (~21 000 chants, généré au
   déploiement), sinon le proxy `csv.php` en local ; les métadonnées
   version/mode viennent de `gregobase-meta.json`. Le `.gabc` est lu
-  depuis `assets/gabc/<id>.gabc` (identique à
-  `download.php?id=N&format=gabc&elem=1`), sinon via le proxy.
+  depuis le shard statique `assets/gabc/%04d.json.gz` (gzip, ~200
+  chants par fichier — décompressé via `DecompressionStream`,
+  contenu identique à `download.php?id=N&format=gabc&elem=1`),
+  sinon via le proxy.
 - `gabc-mode.js` — coloration syntaxique GABC/TeX.
 - `palette-data.js` — `PALETTE_SECTIONS` et icônes canvas.
 - `params-data.js` — schéma `default_param`, `PREVIEW_PARAMS`,
@@ -117,8 +119,8 @@ de rendu (`ChantContext`) avant la pagination.
   sinon `showSaveFilePicker` mémorise l'emplacement choisi et les
   enregistrements suivants écrasent le même fichier.
 - **GregoBase** — fonctionne partout : sur GitHub Pages, les données
-  statiques générées (`gregobase-index.json` + `assets/gabc/*.gabc`)
-  sont servies directement ; en local, `server.mjs` peut aussi
+  statiques générées (`gregobase-index.json` + ~106 shards
+  `assets/gabc/*.json.gz`, ~5 Mo) sont servies directement ; en local, `server.mjs` peut aussi
   proxifier `gregobase.selapa.net` (GregoBase n'expose aucun en-tête
   CORS). Le JS essaie le statique d'abord, puis le proxy en repli —
   la recherche fonctionne donc avec ou sans serveur, et avec ou sans
@@ -135,10 +137,12 @@ node tools/build-gregobase-site.mjs <gregobase_online.sql> [txt.php]
 ```
 
 Elle écrit `site/assets/data/gregobase-index.json` (id, incipit,
-usage, version, mode) et `site/assets/gabc/<id>.gabc` (~20 850
-fichiers, sortie identique à `download.php?…&elem=1`). Ces fichiers
-sont **gitignorés** — le workflow Pages les génère à chaque
-déploiement, sans alourdir le dépôt.
+usage, version, mode) et `site/assets/gabc/%04d.json.gz` :
+~106 shards gzip de 200 chants chacun (~5 Mo au lieu de ~57 Mo en
+fichiers unitaires), chacun contenant `{id: texte .gabc}` — sortie
+identique à `download.php?…&elem=1`. Ces fichiers sont
+**gitignorés** — le workflow Pages les génère à chaque déploiement,
+sans alourdir le dépôt.
 
 ### Serveur local
 
@@ -174,7 +178,7 @@ node server.mjs            # serveur de dev sur :8899
 node tests/smoke.mjs       # test de fumée : rendu SVG via TexSurge
 node tools/build-gregobase-meta.mjs   # régénère l'index des versions
 # node tools/build-gregobase-site.mjs dump.sql [txt.php]
-#   → index de recherche + assets/gabc/*.gabc (nécessite le dump SQL)
+#   → index de recherche + shards assets/gabc/*.json.gz (nécessite le dump SQL)
 ```
 
 Les assets versionnés (`?v=N`) doivent être bumpés à chaque
@@ -201,15 +205,15 @@ Le workflow `.github/workflows/pages.yml` déploie le dossier `site/`
 1. GitHub → **Settings → Pages → Source : GitHub Actions**.
 2. Le workflow télécharge le dump SQL officiel de GregoBase
    (`gregorio-project/GregoBase`, CC0) et exécute
-   `tools/build-gregobase-site.mjs` → index de recherche + un `.gabc`
-   par chant, générés dans `site/` avant l'upload.
+   `tools/build-gregobase-site.mjs` → index de recherche + ~106
+   shards `.json.gz` de partitions, générés dans `site/` avant l'upload.
 3. Pousser sur `main` : le site est publié automatiquement
    (`https://<user>.github.io/GABC-Tools-Web/`).
 
 **La recherche GregoBase fonctionne donc aussi sur GitHub Pages** —
 aucun backend requis : les ~21 000 partitions sont servies en fichiers
-statiques. Ces fichiers sont gitignorés (~20 Mo) : le dépôt reste
-léger et le dump est toujours la version la plus récente.
+statiques. Ces fichiers sont gitignorés (~5 Mo compressés) : le
+dépôt reste léger et le dump est toujours la version la plus récente.
 
 ## Documentation
 

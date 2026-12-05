@@ -2,8 +2,14 @@
  *
  *   site/assets/data/gregobase-index.json  — index de recherche
  *     [id, incipit, usage, version, mode] par chant
- *   site/assets/gabc/<id>.gabc             — un fichier par chant,
- *     reproduisant download.php?id=N&format=gabc&elem=1
+ *   site/assets/gabc/<shard>.json.gz       — shards gzip de ~200
+ *     chants : {"id": "texte .gabc", …}, reproduisant
+ *     download.php?id=N&format=gabc&elem=1
+ *
+ * Les shards sont compresses (~3x) et regroupes : ~105 fichiers
+ * (~19 Mo) au lieu de ~21 000 .gabc (~57 Mo). Le navigateur les
+ * decompresse via DecompressionStream('gzip') — voir gregobase.js.
+ * SHARD_SIZE doit rester identique dans gregobase.js.
  *
  * Source : gregobase_online.sql (dump officiel du depot
  * gregorio-project/GregoBase) + include/txt.php (libelles d'usage).
@@ -12,9 +18,10 @@
  *
  * Usage : node tools/build-gregobase-site.mjs <dump.sql> [txt.php]
  */
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, rmSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const sqlPath = process.argv[2];
@@ -120,6 +127,21 @@ const gabcDir = join(siteAssets, 'gabc');
 mkdirSync(gabcDir, { recursive: true });
 mkdirSync(join(siteAssets, 'data'), { recursive: true });
 
+// SHARD_SIZE : nombre de chants par shard — DOIT correspondre a
+// gregobase.js (shard = floor((id-1)/SHARD_SIZE), fichier %04d.json.gz).
+const SHARD_SIZE = 200;
+const shardName = (i) => join(gabcDir, String(i).padStart(4, '0') + '.json.gz');
+
+// Nettoie les anciens fichiers generes (.gabc unitaires ou shards).
+for (const f of readdirSync(gabcDir)) rmSync(join(gabcDir, f));
+
+const shards = new Map(); // shardIndex -> {id: gabcText}
+const putShard = (id, text) => {
+  const si = Math.floor((id - 1) / SHARD_SIZE);
+  if (!shards.has(si)) shards.set(si, {});
+  shards.get(si)[id] = text;
+};
+
 let written = 0, skipped = 0;
 for (const f of tuples(tableSection('gregobase_chants'))) {
   const id = parseInt(f[0], 10);
@@ -173,7 +195,7 @@ for (const f of tuples(tableSection('gregobase_chants'))) {
   const verses = unquote(f[12]);
   if (withVerses && verses) out += '\n' + verses;
 
-  writeFileSync(join(gabcDir, id + '.gabc'), out, 'utf8');
+  putShard(id, out);
   written++;
 }
 
@@ -181,6 +203,15 @@ index.sort((a, b) => a[0] - b[0]);
 const indexPath = join(siteAssets, 'data', 'gregobase-index.json');
 writeFileSync(indexPath, JSON.stringify(index));
 
+// Ecrit les shards : JSON {id: texte} puis gzip niveau 9.
+let shardBytes = 0;
+for (const [si, obj] of shards) {
+  const gz = gzipSync(JSON.stringify(obj), { level: 9 });
+  writeFileSync(shardName(si), gz);
+  shardBytes += gz.length;
+}
+
 console.log(`${index.length} chants indexes -> ${indexPath}`);
-console.log(`${written} fichiers .gabc -> ${gabcDir} (${skipped} ignores)`);
+console.log(`${written} chants en ${shards.size} shards .json.gz -> ${gabcDir} (${skipped} ignores)`);
+console.log(`taille shards : ${Math.round(shardBytes / 1048576 * 10) / 10} Mo`);
 console.log(`taille index : ${Math.round(JSON.stringify(index).length / 1024)} Ko`);

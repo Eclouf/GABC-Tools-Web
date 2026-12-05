@@ -5,7 +5,8 @@
  *      tools/build-gregobase-site.mjs (fonctionne sur GitHub Pages,
  *      sans backend) :
  *        - assets/data/gregobase-index.json : [id,incipit,usage,version,mode]
- *        - assets/gabc/<id>.gabc             : equivalent de download.php
+ *        - assets/gabc/%04d.json.gz          : shards gzip de 200 chants
+ *          {"id": "texte .gabc"} — decompresses via DecompressionStream
  *   2. proxy /api/gregobase/ de server.mjs (dev local), puis acces
  *      direct en dernier repli :
  *        - csv.php      : export CSV « usage,incipit,id »
@@ -204,9 +205,38 @@
 
   /* ---------- Telechargement .gabc ---------- */
 
+  // Shards compresses : SHARD_SIZE DOIT correspondre a
+  // tools/build-gregobase-site.mjs — shard = floor((id-1)/SHARD_SIZE),
+  // fichier assets/gabc/%04d.json.gz contenant {"id": "texte .gabc"}.
+  var SHARD_SIZE = 200;
+  var shardCache = {}; // index -> Promise<{id: texte}>
+
+  function gunzip(buf) {
+    if (typeof DecompressionStream === 'undefined') {
+      return Promise.reject(new Error('DecompressionStream absent'));
+    }
+    var stream = new Blob([buf]).stream()
+      .pipeThrough(new DecompressionStream('gzip'));
+    return new Response(stream).text();
+  }
+
+  function loadShard(i) {
+    if (!shardCache[i]) {
+      var name = 'assets/gabc/' + ('0000' + i).slice(-4) + '.json.gz';
+      shardCache[i] = fetch(name)
+        .then(function (r) {
+          if (!r.ok) throw new Error('shard HTTP ' + r.status);
+          return r.arrayBuffer();
+        })
+        .then(gunzip)
+        .then(JSON.parse);
+    }
+    return shardCache[i];
+  }
+
   // Retourne le texte du .gabc (en-tetes GregoBase + notation) :
-  // assets/gabc/<id>.gabc d'abord (statique, site deploye), puis
-  // download.php via le proxy en repli (dev local).
+  // shard statique d'abord (site deploye), puis download.php via le
+  // proxy en repli (dev local, vieux navigateurs sans DecompressionStream).
   function loadGabc(id) {
     function viaProxy() {
       return fetchGb('/download.php?id=' + encodeURIComponent(id) +
@@ -218,12 +248,13 @@
       }
       return text;
     }
-    return fetch('assets/gabc/' + encodeURIComponent(id) + '.gabc')
-      .then(function (r) {
-        if (!r.ok) throw new Error('statique HTTP ' + r.status);
-        return r.text();
+    var shardIndex = Math.floor((id - 1) / SHARD_SIZE);
+    return loadShard(shardIndex)
+      .then(function (obj) {
+        var text = obj[id];
+        if (text === undefined) throw new Error('chant absent du shard');
+        return check(text);
       })
-      .then(check)
       .catch(function () { return viaProxy().then(check); });
   }
 
