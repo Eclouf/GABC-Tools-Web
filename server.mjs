@@ -15,7 +15,8 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = resolve(fileURLToPath(new URL('.', import.meta.url)));
+// Racine web = site/ ; la racine du depot ne contient que l'outillage.
+const root = resolve(fileURLToPath(new URL('./site/', import.meta.url)));
 const port = Number(process.argv[2] || process.env.PORT || 8899);
 const GB_HOST = 'gregobase.selapa.net';
 // Le proxy ne relaie que les pages de consultation utilises par

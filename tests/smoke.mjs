@@ -11,12 +11,13 @@ import { dirname, join } from 'node:path';
 import assert from 'node:assert/strict';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const siteRoot = join(root, 'site');
 const require = createRequire(import.meta.url);
 
 // ---------- 1. Le bundle vendor est présent et expose l'API ----------
-const bundlePath = join(root, 'assets', 'vendor', 'texsurge.min.js');
-assert.ok(existsSync(bundlePath), 'assets/vendor/texsurge.min.js manquant');
-assert.ok(!existsSync(join(root, 'assets', 'vendor', 'exsurge.min.js')),
+const bundlePath = join(siteRoot, 'assets', 'vendor', 'texsurge.min.js');
+assert.ok(existsSync(bundlePath), 'site/assets/vendor/texsurge.min.js manquant');
+assert.ok(!existsSync(join(siteRoot, 'assets', 'vendor', 'exsurge.min.js')),
   'exsurge.min.js ne devrait plus être vendorisé');
 
 const exsurge = require(bundlePath);
@@ -43,7 +44,7 @@ assert.equal(typeof exsurge.Gabc.createMappingsFromSource, 'function');
 
 // ---------- 2. Les pages référencent le bon bundle ----------
 for (const page of ['editor.html', 'aide.html']) {
-  const html = readFileSync(join(root, page), 'utf8');
+  const html = readFileSync(join(siteRoot, page), 'utf8');
   assert.match(html, /assets\/vendor\/texsurge\.min\.js/,
     `${page} ne charge pas texsurge.min.js`);
   assert.doesNotMatch(html, /vendor\/exsurge\.min\.js/,

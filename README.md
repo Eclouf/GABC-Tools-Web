@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/img/logo.svg" alt="Logo gabc-tools" width="96">
+  <img src="site/assets/img/logo.svg" alt="Logo gabc-tools" width="96">
   <br>
   <strong>gabc-tools — site web</strong>
 </p>
@@ -44,18 +44,27 @@ LuaLaTeX côté bureau ; HTML/JS côté web).
 
 | Fichier | Rôle |
 |---|---|
-| `index.html` | Page de présentation |
-| `editor.html` | Éditeur complet (source + aperçu + paramètres) |
-| `aide.html` | Aide et référence des symboles GABC |
-| `faq.html` | Foire aux questions |
+| `site/index.html` | Page de présentation |
+| `site/editor.html` | Éditeur complet (source + aperçu + paramètres) |
+| `site/aide.html` | Aide et référence des symboles GABC |
+| `site/faq.html` | Foire aux questions |
 
 ## Arborescence
 
 ```
-├── index.html                  # page de présentation
-├── editor.html                 # éditeur de source web
-├── aide.html                   # aide symboles
-├── faq.html                    # FAQ
+├── site/                       # ← site web (racine déployée)
+│   ├── index.html              # page de présentation
+│   ├── editor.html             # éditeur de source web
+│   ├── aide.html               # aide symboles
+│   ├── faq.html                # FAQ
+│   └── assets/
+│       ├── css/                # style.css + gabc-themes.css
+│       ├── js/                 # modules de l'éditeur
+│       ├── data/
+│       │   └── gregobase-meta.json  # index id → version/mode (~21k chants)
+│       ├── vendor/             # texsurge.min.js + codemirror/
+│       ├── img/                # logos
+│       └── screenshots/        # captures version bureau
 ├── server.mjs                  # serveur local + proxy GregoBase
 ├── .gitignore
 ├── docs/                       # documentation technique
@@ -66,19 +75,11 @@ LuaLaTeX côté bureau ; HTML/JS côté web).
 ├── tests/
 │   ├── smoke.mjs               # test de fumée Node (rendu SVG)
 │   └── fixtures/               # exemples de test (test-exemple.gabc, test-Typo.json)
-├── tools/
-│   └── build-gregobase-meta.mjs# régénère assets/data/gregobase-meta.json
-└── assets/
-    ├── css/                    # style.css + gabc-themes.css
-    ├── js/                     # modules de l'éditeur
-    ├── data/
-    │   └── gregobase-meta.json # index id → version/mode (~21k chants)
-    ├── vendor/                 # texsurge.min.js + codemirror/
-    ├── img/                    # logos
-    └── screenshots/            # captures version bureau
+└── tools/
+    └── build-gregobase-meta.mjs# régénère site/assets/data/gregobase-meta.json
 ```
 
-## Modules (`assets/js/`)
+## Modules (`site/assets/js/`)
 
 - `preview.js` — `renderGabc`, `applyParams`, exports SVG/PNG/JPEG
   avec pagination multi-pages (`pageTiles`, `buildPagedPageSvg`,
@@ -94,8 +95,8 @@ LuaLaTeX côté bureau ; HTML/JS côté web).
   `PARAM_SECTIONS`.
 - `cleaner.js` — port JS de `core/cleaner.py` (`CleanGABC`).
 
-Vendor : `assets/vendor/texsurge.min.js` (moteur de rendu SVG des
-neumes, ex-ExSurge) et `assets/vendor/codemirror/` (CodeMirror 5, MIT).
+Vendor : `site/assets/vendor/texsurge.min.js` (moteur de rendu SVG des
+neumes, ex-ExSurge) et `site/assets/vendor/codemirror/` (CodeMirror 5, MIT).
 
 ## Fonctionnement
 
@@ -112,7 +113,7 @@ de rendu (`ChantContext`) avant la pagination.
 - **GregoBase** — nécessite le proxy de `server.mjs` (voir ci-dessous) ;
   l'index (`csv.php`, ~800 Ko) est téléchargé une fois puis mis en
   cache, les métadonnées (version/mode) viennent du JSON statique
-  `assets/data/gregobase-meta.json` (fonctionne même sans proxy).
+  `site/assets/data/gregobase-meta.json` (fonctionne même sans proxy).
 
 ### Serveur local
 
@@ -120,7 +121,7 @@ de rendu (`ChantContext`) avant la pagination.
 node server.mjs [port]     # défaut : 8899
 ```
 
-Sert les fichiers statiques **et** proxifie `/api/gregobase/*` vers
+Sert `site/` (fichiers statiques) **et** proxifie `/api/gregobase/*` vers
 `https://gregobase.selapa.net/*` — nécessaire car GregoBase n'expose
 aucun en-tête CORS. Le proxy est restreint à une whitelist
 d'endpoints (`csv`, `download`, `chant`, `incipit`, `usage`, `tag`,
@@ -150,13 +151,13 @@ node tools/build-gregobase-meta.mjs   # régénère l'index des versions
 ```
 
 Les assets versionnés (`?v=N`) doivent être bumpés à chaque
-modification de `assets/js/*.js`, `assets/css/*.css` et
-`assets/vendor/texsurge.min.js` — penser à mettre à jour `editor.html`
-**et** `aide.html`.
+modification de `site/assets/js/*.js`, `site/assets/css/*.css` et
+`site/assets/vendor/texsurge.min.js` — penser à mettre à jour `site/editor.html`
+**et** `site/aide.html`.
 
 Le moteur TexSurge vit dans un dépôt séparé ; après l'avoir modifié
 (`npm run build`), copier `dist/texsurge.min.js` vers
-`assets/vendor/` et régénérer les snapshots (`vitest run -u`).
+`site/assets/vendor/` et régénérer les snapshots (`vitest run -u`).
 
 ## Sécurité
 
@@ -167,10 +168,13 @@ utilisateur ; le serveur local est en HTTP localhost uniquement
 
 ## Déploiement (GitHub Pages)
 
-Le workflow `.github/workflows/pages.yml` déploie la racine du dépôt :
+Le site vit dans `site/` : avec **Settings → Pages → Source :
+GitHub Actions** ou « Deploy from a branch », les pages sont alors
+servies sous `/<site>/…` (ex. `/GABC-Tools-Web/site/editor.html`).
 
-1. GitHub → **Settings → Pages → Source : GitHub Actions**.
-2. Pousser sur `main` : le workflow publie le site automatiquement.
+Pour servir `site/` **à la racine** du domaine Pages, ajouter un
+workflow `.github/workflows/pages.yml` qui déploie le dossier
+`site/` (upload-pages-artifact avec `path: site`).
 
 Aucun build n'est nécessaire. **Limite** : pas de proxy possible en
 statique pur → la recherche GregoBase y est indisponible (le reste

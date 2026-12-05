@@ -1,4 +1,4 @@
-/* Genere assets/data/gregobase-meta.json depuis gregobase_online.sql
+/* Genere site/assets/data/gregobase-meta.json depuis gregobase_online.sql
  * (dump officiel du depot gregorio-project/GregoBase).
  *
  * Pour chaque chant : [id, version, mode] — utilise par la recherche
@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const sqlPath = process.argv[2] ||
   join(root, '..', 'GregoBase', 'gregobase_online.sql');
-const outPath = join(root, 'assets', 'data', 'gregobase-meta.json');
+const outPath = join(root, 'site', 'assets', 'data', 'gregobase-meta.json');
 
 const sql = readFileSync(sqlPath, 'utf8');
 const marker = 'INSERT INTO `gregobase_chants`';
