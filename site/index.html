@@ -6,7 +6,7 @@
 <title>gabc-tools — Partitions grégoriennes depuis le navigateur</title>
 <meta name="description" content="gabc-tools : outils de gestion de fichiers .gabc et création de partitions grégoriennes. Éditeur en ligne avec aperçu SVG en direct.">
 <link rel="icon" type="image/svg+xml" href="assets/img/logo.svg">
-<link rel="stylesheet" href="assets/css/style.css?v=17">
+<link rel="stylesheet" href="assets/css/style.css?v=20">
 </head>
 <body>
 
@@ -114,37 +114,22 @@
       (LuaLaTeX + GregorioTeX embarqués) et traiter des dossiers entiers
       en ligne de commande.
     </p>
-    <div class="shot-rows">
-      <div class="shot-row">
-        <figure class="shot">
-          <img src="assets/screenshots/principale.PNG" alt="Fenêtre principale de gabc-tools">
-        </figure>
-        <div class="shot-text">
-          <h3>Fenêtre principale</h3>
-          <p>Choix des opérations (nettoyage GABC, compilation PDF, génération
-          .tex, formatage des psaumes), journal d'exécution et visionneuse
-          de partitions — par fichier ou par dossier entier.</p>
-        </div>
+    <div class="features">
+      <div class="feature">
+        <h3>Fenêtre principale</h3>
+        <p>Choix des opérations (nettoyage GABC, compilation PDF, génération
+        .tex, formatage des psaumes), journal d'exécution et visionneuse
+        de partitions — par fichier ou par dossier entier.</p>
       </div>
-      <div class="shot-row flip">
-        <figure class="shot">
-          <img src="assets/screenshots/editeur.PNG" alt="Éditeur de source gabc-tools">
-        </figure>
-        <div class="shot-text">
-          <h3>Éditeur de source</h3>
-          <p>Palette de symboles, coloration GABC et aperçu du score en direct :
-          la même interface que l'éditeur en ligne de ce site.</p>
-        </div>
+      <div class="feature">
+        <h3>Éditeur de source</h3>
+        <p>Palette de symboles, coloration GABC et aperçu du score en direct :
+        la même interface que l'éditeur en ligne de ce site.</p>
       </div>
-      <div class="shot-row">
-        <figure class="shot">
-          <img src="assets/screenshots/aide.PNG" alt="Aide symboles GABC">
-        </figure>
-        <div class="shot-text">
-          <h3>Aide symboles</h3>
-          <p>Référence illustrée de tous les symboles GABC utilisables dans
-          une partition grégorienne.</p>
-        </div>
+      <div class="feature">
+        <h3>Aide symboles</h3>
+        <p>Référence illustrée de tous les symboles GABC utilisables dans
+        une partition grégorienne.</p>
       </div>
     </div>
     <p style="color:var(--text-dim);text-align:center;max-width:640px;margin:18px auto 0">
@@ -232,12 +217,6 @@
   </p>
 </footer>
 
-<!-- Visionneuse plein ecran pour les captures -->
-<div class="lightbox" id="lightbox">
-  <button class="lb-close" id="lb-close" title="Fermer (Échap)">×</button>
-  <img id="lightbox-img" alt="Capture agrandie">
-</div>
-
 <script>
 (function () {
   // Barre de navigation : visible apres ~120px de scroll
@@ -254,24 +233,6 @@
   }
   window.addEventListener('scroll', onScroll, { passive: true });
   onScroll();
-
-  var lb = document.getElementById('lightbox');
-  var img = document.getElementById('lightbox-img');
-  document.querySelectorAll('.shot img').forEach(function (im) {
-    im.addEventListener('click', function () {
-      img.src = im.src;
-      img.alt = im.alt || 'Capture agrandie';
-      lb.classList.add('open');
-    });
-  });
-  function close() { lb.classList.remove('open'); }
-  lb.addEventListener('click', function (e) {
-    if (e.target !== img) close();
-  });
-  document.getElementById('lb-close').addEventListener('click', close);
-  document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') close();
-  });
 })();
 </script>
 

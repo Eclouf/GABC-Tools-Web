@@ -400,62 +400,6 @@ input[type="checkbox"] { accent-color: var(--accent); width: 15px; height: 15px;
 .feature:hover h3 { color: var(--accent-hover); }
 .feature p { margin: 0; color: var(--text-dim); font-size: 13px; line-height: 1.55; }
 
-.shot-grid {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 18px;
-}
-.shot {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  overflow: hidden;
-}
-.shot img { width: 100%; display: block; background: #fff; cursor: zoom-in; }
-.lightbox {
-  position: fixed; inset: 0; z-index: 200;
-  background: rgba(8, 9, 12, 0.88);
-  display: none; align-items: center; justify-content: center;
-  padding: 28px; cursor: zoom-out;
-}
-.lightbox.open { display: flex; }
-.lightbox img {
-  max-width: 100%; max-height: 100%;
-  border-radius: 10px;
-  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.65);
-  background: #fff;
-}
-.lightbox .lb-close {
-  position: absolute; top: 16px; right: 22px;
-  color: #e6e8ee; font-size: 30px; line-height: 1;
-  background: none; border: none; cursor: pointer;
-}
-.shot figcaption { padding: 10px 14px; color: var(--text-dim); font-size: 13px; }
-.shot figcaption strong { color: var(--text); display: block; margin-bottom: 2px; }
-.shot-missing {
-  padding: 40px 20px; text-align: center; color: var(--text-dim);
-  border: 1px dashed var(--border); border-radius: 10px;
-}
-
-/* Rangees alternées image / texte (section application bureau) */
-.shot-rows { display: flex; flex-direction: column; gap: 30px; }
-.shot-row {
-  display: flex; align-items: center; gap: 28px;
-}
-.shot-row .shot { flex: 0 0 56%; margin: 0; }
-.shot-row.flip .shot { order: 2; }
-.shot-row .shot-text { flex: 1; min-width: 0; }
-.shot-row .shot-text h3 {
-  margin: 0 0 10px; font-size: 18px; color: var(--text);
-}
-.shot-row .shot-text p {
-  margin: 0; color: var(--text-dim); font-size: 14px; line-height: 1.65;
-}
-@media (max-width: 800px) {
-  .shot-row { flex-direction: column; align-items: stretch; gap: 14px; }
-  .shot-row .shot { flex: none; width: 100%; }
-  .shot-row.flip .shot { order: 0; }
-}
-
 .pipeline {
   display: flex; align-items: center; justify-content: center;
   gap: 10px; flex-wrap: wrap; margin: 26px 0;
