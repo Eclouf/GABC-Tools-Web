@@ -66,10 +66,25 @@
     gregoriocolor: '#c82823'
   };
 
+  // Formes de couleur acceptees. La valeur finit dans le <style> du SVG
+  // insere par innerHTML : tout le reste est refuse (pas de guillemet,
+  // de < > ; { } : un Typo.json piege ne doit pas injecter de HTML).
+  var COLOR_FORMS = [
+    /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i,
+    /^(?:rgb|hsl)a?\([0-9a-z.\s,%\/+\-]*\)$/i,
+    /^[a-z]+$/i
+  ];
+
   function cssColor(v) {
     if (v === true) return NAMED_COLORS.ancientRed;
-    if (typeof v !== 'string' || !v) return null;
-    return NAMED_COLORS[v] || (/^(#|rgb|hsl|[a-zA-Z]+$)/.test(v) ? v : null);
+    if (typeof v !== 'string') return null;
+    v = v.trim();
+    if (!v) return null;
+    if (NAMED_COLORS[v]) return NAMED_COLORS[v];
+    for (var i = 0; i < COLOR_FORMS.length; i++) {
+      if (COLOR_FORMS[i].test(v)) return v;
+    }
+    return null;
   }
 
   function ptToPx(v) {
@@ -118,8 +133,15 @@
     '-Bold', '-Light', '-Ext', '-Roman'
   ];
 
+  // Nom de police accepte : lettres (accents compris), chiffres, espace,
+  // . _ + -. Le nom finit entre '…' dans le <style> du SVG : un nom
+  // contenant ' " < > ; etc. (Typo.json piege) est ignore, et la police
+  // par defaut s'applique.
+  var FONT_NAME_RE = /^[\p{L}\p{N} ._+\-]+$/u;
+
   function fontCandidates(texName) {
     if (!texName || typeof texName !== 'string') return [];
+    if (!FONT_NAME_RE.test(texName.trim())) return [];
     var base = texName.trim();
     var stripped = true;
     while (stripped) {
@@ -948,14 +970,22 @@
    *  - « auto »   : la largeur du panneau (comportement historique) ;
    *  - « fixed »  : la valeur « width » du JSON (ex. "4.125in"),
    *    comme la largeur fixe du PDF compose par GregorioTeX.
-   * Persistee en localStorage. */
+   * Persistee en localStorage sous sa propre cle : 'gabc-preview-width'
+   * est la largeur du volet en px (editor.js) ; les deux reglages
+   * partageaient autrefois cette cle et s'effacaient l'un l'autre. */
+  var WIDTH_MODE_KEY = 'gabc-preview-width-mode';
   var __widthMode = 'auto';
   try {
-    __widthMode = localStorage.getItem('gabc-preview-width') || 'auto';
+    var storedMode = localStorage.getItem(WIDTH_MODE_KEY);
+    if (storedMode === null &&
+        localStorage.getItem('gabc-preview-width') === 'fixed') {
+      storedMode = 'fixed'; // ancien emplacement du reglage
+    }
+    __widthMode = (storedMode === 'fixed') ? 'fixed' : 'auto';
   } catch (e) {}
   function setWidthMode(mode) {
     __widthMode = (mode === 'fixed') ? 'fixed' : 'auto';
-    try { localStorage.setItem('gabc-preview-width', __widthMode); }
+    try { localStorage.setItem(WIDTH_MODE_KEY, __widthMode); }
     catch (e) {}
   }
   function widthMode() { return __widthMode; }
@@ -1066,8 +1096,10 @@
           // affiche le message au lieu de laisser le callback async
           // lever une exception hors du try/catch principal.
           try {
-            host.innerHTML =
-              '<pre>' + String(e && e.stack || e) + '</pre>';
+            var pre = document.createElement('pre');
+            pre.textContent = String(e && e.stack || e);
+            host.innerHTML = '';
+            host.appendChild(pre);
           } catch (e2) { /* hote detruit */ }
           fin();
         }
@@ -1206,8 +1238,13 @@
         '" height="' + Math.round(box.h) + '"';
       var inner = new XMLSerializer().serializeToString(svgEl);
       // Retire les dimensions imposees par TexSurge pour laisser le
-      // viewBox faire foi.
-      inner = inner.replace(/\s(width|height|style)="[^"]*"/g, '');
+      // viewBox faire foi : sur la balise <svg> racine SEULEMENT. Les
+      // <rect> (portee, barres, episemes) gardent width/height et les
+      // <tspan> leur style (petites capitales, couleurs).
+      inner = inner.replace(/^<svg\b(?:[^>"']|"[^"]*"|'[^']*')*>/,
+        function (tag) {
+          return tag.replace(/\s(width|height|style)="[^"]*"/g, '');
+        });
       var bgRect = bg
         ? '<rect x="' + box.x + '" y="' + box.y + '" width="' + box.w +
           '" height="' + box.h + '" fill="' + bg + '"/>'
@@ -1499,6 +1536,7 @@
     setWidthMode: setWidthMode,
     widthMode: widthMode,
     // Fonctions internes exposees pour tests/ (non utilisees par le site).
-    _internals: { pageTiles: pageTiles, cssColor: cssColor, ptToPx: ptToPx }
+    _internals: { pageTiles: pageTiles, cssColor: cssColor, ptToPx: ptToPx,
+                  fontCandidates: fontCandidates }
   };
 })();

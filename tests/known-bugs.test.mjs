@@ -19,29 +19,6 @@ const choose = async (_t, table) => String(table[0][1]);
 const clean = (src, a = ask) => GABCCleaner.cleanGabc(src, a, choose);
 const after = (text) => text.slice(text.indexOf('%%'));
 
-/* ---------- Lot 1 ---------- */
-
-knownBug('1.1', 'export « Score seul » : seule la racine du SVG perd width/height/style', () => {
-  const inner = '<svg width="100" height="50" style="a"><rect class="staffLine" ' +
-    'x="0" y="0" width="100" height="1"/><tspan style="font-variant:small-caps">' +
-    'A</tspan></svg>';
-  const { GABCPreview } = loadSiteScripts('preview.js', {
-    XMLSerializer: class { serializeToString(el) { return el.xml; } },
-  });
-  const svgEl = { xml: inner, viewBox: { baseVal: { x: 0, y: 0, width: 100, height: 50 } } };
-  const out = GABCPreview.buildPageSvg(svgEl, 'auto', null);
-  assert.match(out, /<rect class="staffLine" x="0" y="0" width="100" height="1"\/>/,
-    'lignes de portée sans dimensions');
-  assert.match(out, /<tspan style="font-variant:small-caps">/, 'style des tspan perdu');
-});
-
-knownBug('1.3', 'cssColor refuse une valeur qui injecte du HTML (XSS)', () => {
-  const { GABCPreview } = loadSiteScripts('preview.js');
-  const { cssColor } = GABCPreview._internals;
-  assert.equal(cssColor('#fff"><img src=x onerror=alert(1)>'), null);
-  assert.equal(cssColor('rgb(0,0,0)</style><script>x</script>'), null);
-});
-
 /* ---------- Lot 2 : paramètres ---------- */
 
 knownBug('2.6a', 'flattenParams ignore les clés de commentaire « _… »', () => {

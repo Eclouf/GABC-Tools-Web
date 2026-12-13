@@ -35,7 +35,11 @@ assert.equal(typeof exsurge.Gabc.createMappingsFromSource, 'function');
   assert.ok(ctxt.gregorio, 'ctxt.gregorio manquant');
   assert.equal(typeof ctxt.gregorio.changeDim, 'function');
   ctxt.gregorio.changeDim('braceshift', '-1pt', 'scalable');
-  assert.ok(Math.abs(ctxt.gregorio.distance('braceshift') + 0.2448) < 0.01,
+  // -1pt = -65536 sp, rapporte a l'interlignage de portee d'exsurge
+  // (6.25 px a 96 dpi = 308352 sp) : -0.2125. L'ancien bundle divisait
+  // par celui de GregorioTeX (267750 sp, -0.2448) : longueurs ~15 % trop
+  // grandes (TexSurge 33606bf).
+  assert.ok(Math.abs(ctxt.gregorio.distance('braceshift') + 0.2125) < 0.005,
     'changeDim n\'a pas appliqué la longueur TeX');
   // \gresetlastline{justified} : champ natif ajouté à TexSurge.
   assert.equal(ctxt.lastLineJustified, false, 'lastLineJustified absent');

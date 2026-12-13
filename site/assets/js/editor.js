@@ -531,8 +531,12 @@
     if (!target) {
       // Fallback input webkitdirectory : pas d'ecriture possible.
       downloadParamsJson();
+      // Les valeurs telechargees restent les valeurs courantes : sinon
+      // le panneau et l'apercu reviendraient aux anciennes.
+      Object.assign(state.paramsCache, state.paramOverrides);
       state.paramOverrides = {};
       reloadParamWidgets();
+      schedulePreview();
       return;
     }
     try {
@@ -551,9 +555,13 @@
       var writable = await target.handle.createWritable();
       await writable.write(JSON.stringify(P.orderedParams(data), null, 4) + '\n');
       await writable.close();
+      // Le cache reflete desormais le fichier ecrit : sans cela, vider
+      // paramOverrides ramenait le panneau et l'apercu aux valeurs
+      // d'avant l'enregistrement.
+      state.paramsCache = data;
       state.paramOverrides = {};
-      state.paramsLoaded = false;
       reloadParamWidgets();
+      schedulePreview();
       setStatus('Parametres enregistres dans ' + target.name);
     } catch (e) {
       setStatus('Impossible d\'ecrire le JSON : ' + e.message);

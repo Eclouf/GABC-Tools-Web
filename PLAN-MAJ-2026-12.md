@@ -38,7 +38,7 @@ Certitude : **C** = confirmé, **P** = probable, **V** = à vérifier. Taille : 
 3. **Faille XSS** : un Typo.json piégé exécute du JavaScript, par une valeur de police ou de couleur.
 4. **L'éditeur ne s'utilise pas sur mobile** : avec l'aperçu et la palette ouverts, la zone de code fait **0 px** de large en 390 px. S'y ajoutent le zoom automatique d'iOS, `100vh` et des cibles tactiles trop petites.
 5. **Le web est en retard sur le bureau** :
-   - TexSurge diffère : les dimensions sont rendues environ 13 % trop petites ;
+   - TexSurge diffère : les dimensions sont rendues environ 15 % trop grandes ;
    - le nettoyeur ne corrige pas E4, l'annulation et la conservation des en-têtes ;
    - les modèles d'en-tête manquent ;
    - les bugs de paramètres E5 et M2 sont toujours présents.
@@ -91,10 +91,18 @@ Chaque lot fait l'objet d'un commit, ou d'une PR, et se teste séparément. L'or
 
 ### Lot 1 : bugs critiques et rattrapage rapide du bureau, environ 1 j
 
+> **Fait le 13/12/2026** (branche `lot0-tests`). Les 6 points sont corrigés.
+> - 1.1 et 1.3 sont passés de `known-bugs.test.mjs` à des tests de non-régression dans `preview.test.mjs`.
+> - Vérifié dans Edge headless, sans aucune erreur JavaScript :
+>   - l'export « Score seul » garde toutes les dimensions des `<rect>` ;
+>   - une police ou une couleur piégée ne s'exécute plus ;
+>   - les clés `gabc-preview-width` (px) et `gabc-preview-width-mode` sont séparées.
+> - 1.4 (paramètres après enregistrement) n'est pas couvert par un test automatique, car il faut le DOM et l'API Fichiers. À vérifier à la main dans Chrome ou Edge.
+
 | # | Tâche | Où | Cert. | Taille |
 |---|---|---|---|---|
 | 1.1 | **Export « Score seul »** : retirer `width`/`height`/`style` de l'élément racine **seulement**, comme le fait déjà le chemin paginé (voir `buildAutoSvg` au bureau, `preview.html:1121`) | [preview.js:1210](site/assets/js/preview.js#L1210) | C | S |
-| 1.2 | **Mettre à jour TexSurge** : copier `gabc-tools/src/gabc_tools/assets/texsurge.min.js`. Le bureau convertit les dimensions avec 308 352,5, le web avec 267 750 | `site/assets/vendor/texsurge.min.js` | C | S |
+| 1.2 | **Mettre à jour TexSurge** : copier `gabc-tools/src/gabc_tools/assets/texsurge.min.js`, identique au build `TexSurge/dist` du 6/12 (correctif 33606bf). Le bureau convertit les longueurs TeX avec l'interligne d'exsurge (308 352 sp), le web avec celui de GregorioTeX (267 750 sp) : environ 15 % trop grand | `site/assets/vendor/texsurge.min.js` | C | S |
 | 1.3 | **XSS** : n'accepter que des noms de police simples (`/^[\w \-]+$/`) et des couleurs strictes (hex, rgb, noms connus). Remplacer l'`innerHTML` de `e.stack` par `textContent` | [preview.js:72](site/assets/js/preview.js#L72), [preview.js:313-335](site/assets/js/preview.js#L313-L335), [preview.js:1070](site/assets/js/preview.js#L1070) | C | S |
 | 1.4 | **Les paramètres reprennent leurs anciennes valeurs après un enregistrement** : faire `Object.assign(state.paramsCache, data)` avant de vider `paramOverrides`, puis relancer l'aperçu | [editor.js:533-556](site/assets/js/editor.js#L533-L556) | C | S |
 | 1.5 | **Clé localStorage `gabc-preview-width` utilisée pour deux réglages** : renommer l'une des deux (par exemple `gabc-preview-pane-px`) | [editor.js:238](site/assets/js/editor.js#L238), [editor.js:262](site/assets/js/editor.js#L262), [preview.js:951-958](site/assets/js/preview.js#L951-L958) | C | S |
