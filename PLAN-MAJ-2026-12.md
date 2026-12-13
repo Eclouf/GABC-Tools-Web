@@ -161,6 +161,24 @@ Chaque lot fait l'objet d'un commit, ou d'une PR, et se teste séparément. L'or
 
 ### Lot 3 : mobile et interface, environ 3 à 4 j
 
+> **Fait le 13/12/2026** (branche `lot0-tests`). Les 21 points sont traités.
+> - Sous 900 px, les onglets Code / Aperçu / Symboles affichent un seul panneau. La palette s'ouvre en tiroir sous l'éditeur, pour garder le texte visible pendant l'insertion. Sous 600 px, le menu « ⋯ » regroupe Dossier, Nettoyer, æ/œ, Style et JSON.
+> - Trois choix faits en cours de route :
+>   - 3.10 : « Ouvrir… » sur un `.json` demande confirmation avant d'importer les paramètres. Le dialogue JSON a aussi un bouton « Importer un fichier… ».
+>   - 3.8 : dans Chrome et Edge, « Enregistrer » sur un fichier hors dossier (nouveau, GregoBase) ouvre maintenant le sélecteur d'enregistrement au lieu de télécharger. Les enregistrements suivants vont dans le même fichier.
+>   - 3.5 : sur écran tactile, les pastilles de couleur font aussi 44 px et passent à la ligne sous leur champ.
+> - L'accueil reprend la structure demandée en 3.20 : ce que fait le site, l'absence de PDF, un tableau des navigateurs et une capture de l'éditeur (`assets/img/editeur.png`). Le schéma de la chaîne PDF est passé dans la section bureau.
+> - Vérifié dans Edge headless, à 390 px (tactile simulé) et à 1440 px, sur les 4 pages, sans erreur JavaScript :
+>   - pas de défilement horizontal, un seul `<h1>` par page et un `aria-current` juste ;
+>   - aucune cible tactile sous 44 px dans l'éditeur, et pas de police sous 16 px dans les champs ;
+>   - Échap ferme la modale et rend le focus au bouton d'origine ;
+>   - la poignée de l'aperçu se règle au clavier ;
+>   - la recherche GregoBase expose bien le motif combobox.
+> - À vérifier à la main :
+>   - sur un vrai iPhone et un vrai téléphone Android : le clavier virtuel (`visualViewport`), le zoom au focus et le bouton « Dossier… » masqué ;
+>   - dans Firefox : le mode limité, « Télécharger » et le repli `webkitdirectory` avec des sous-dossiers ;
+>   - dans Chrome ou Edge : Ctrl+S et Ctrl+O.
+
 **Mise en page (vérifié sur captures)**
 
 | # | Tâche | Où | Cert. | Taille |

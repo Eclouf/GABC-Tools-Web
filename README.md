@@ -175,10 +175,16 @@ the generated files either, via the proxy.
 ## Browsers
 
 - **Recommended: Chrome / Edge** — full File System Access API
-  (folder, `showSaveFilePicker`, direct rewriting).
-- **Firefox** — the editor works, but display issues have been
-  observed (palette icons, canvas export). Prefer another browser
-  for intensive use.
+  (folder, `showSaveFilePicker`, direct rewriting). Ctrl/Cmd+S saves,
+  Ctrl/Cmd+O opens.
+- **Firefox / Safari** — "limited mode" (shown in the status bar):
+  files are opened through `<input type=file>` and saved by download,
+  so the Save button reads "Télécharger". Display issues have been
+  observed in Firefox (palette icons, canvas export).
+- **Phones and tablets** — below 900 px the editor shows one panel at
+  a time (Code / Aperçu / Symboles tabs); below 600 px the secondary
+  actions move to the "⋯" menu. "Dossier…" is hidden where it cannot
+  work (iOS, Android).
 - After each asset update (`?v=N` in the HTML files), press
   **Ctrl+F5** to clear the cache.
 

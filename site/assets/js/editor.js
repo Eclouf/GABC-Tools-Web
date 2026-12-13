@@ -86,7 +86,35 @@
 
   /* ================= Statut / dirty ================= */
 
-  function setStatus(msg) { statusMsg.textContent = msg; }
+  // kind ('ok', 'error', 'info') : le message s'affiche aussi en toast
+  // (la barre de statut est peu visible, surtout sur mobile). La barre
+  // a aria-live : le toast est masque aux lecteurs d'ecran (pas de
+  // double annonce).
+  var toastHost = $('toast-host');
+  function toast(msg, kind) {
+    if (!toastHost) return;
+    var t = document.createElement('div');
+    t.className = 'toast ' + (kind || '');
+    t.textContent = msg;
+    toastHost.appendChild(t);
+    while (toastHost.children.length > 3) toastHost.removeChild(toastHost.firstChild);
+    setTimeout(function () {
+      t.classList.add('out');
+      setTimeout(function () { if (t.parentNode) t.parentNode.removeChild(t); }, 350);
+    }, kind === 'error' ? 6000 : 3500);
+  }
+
+  function setStatus(msg, kind) {
+    statusMsg.textContent = msg;
+    statusMsg.title = msg;
+    if (kind) toast(msg, kind);
+  }
+
+  // Sans File System Access ni fichier ouvert en ecriture, « Enregistrer »
+  // telecharge : le bouton le dit.
+  function saveDownloads() {
+    return !state.fileHandle && !state.dirHandle && !window.showSaveFilePicker;
+  }
 
   function refreshStatus() {
     statusFile.textContent = state.fileName ? state.fileName : 'nouveau.gabc';
@@ -94,6 +122,23 @@
     $('btn-clean').disabled =
       !cm.getValue().includes('%%') ||
       ((state.fileName || '').toLowerCase().endsWith('.tex'));
+    var dl = saveDownloads();
+    var save = $('btn-save');
+    save.textContent = dl ? 'Télécharger' : 'Enregistrer';
+    save.title = dl
+      ? 'Télécharger le fichier : ce navigateur ne peut pas écrire sur le disque (Ctrl+S)'
+      : 'Enregistrer le fichier (Ctrl+S)';
+  }
+
+  // JSON de parametres actif, affiche dans la barre de statut.
+  function refreshParamsStatus() {
+    var el = $('status-params');
+    if (!el) return;
+    var pf = state.paramsFile;
+    el.textContent = pf ? 'Paramètres : ' + pf.name : 'Paramètres : par défaut';
+    el.title = pf
+      ? 'JSON de paramètres lu pour l\'aperçu, et réécrit à l\'enregistrement des réglages'
+      : 'Aucun Typo.json : valeurs par défaut du site';
   }
 
   cm.on('change', function () {
@@ -231,15 +276,55 @@
     liveTimer = setTimeout(pushPreview, 400);
   }
 
+  // Exemple court insere depuis l'etat vide de l'apercu.
+  var EXAMPLE_BODY = '(c4) Ky(f)ri(gh)e(h) e(h)lé(gf)i(g)son.(f) (::)\n';
+
+  // Partition sans notes (nouveau fichier) : au lieu d'un apercu vide,
+  // dire comment commencer.
+  function showEmptyState() {
+    chantHost.innerHTML = '';
+    var box = document.createElement('div');
+    box.className = 'hint empty-state';
+    var p1 = document.createElement('p');
+    var strong = document.createElement('strong');
+    strong.textContent = 'Aucune note pour l\'instant.';
+    p1.appendChild(strong);
+    var p2 = document.createElement('p');
+    p2.innerHTML = '<b>Ouvrez</b> un fichier (Ouvrir…, Dossier…), ' +
+      '<b>cherchez</b> une partition dans GregoBase, ou <b>tapez</b> ' +
+      'du GABC après <code>%%</code> : le score s\'affiche ici.';
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn small';
+    b.textContent = 'Insérer un exemple';
+    b.addEventListener('click', function () {
+      var doc = cm.getDoc();
+      var end = doc.posFromIndex(doc.getValue().length);
+      var sep = /\n$/.test(doc.getValue()) ? '' : '\n';
+      doc.replaceRange(sep + EXAMPLE_BODY, end);
+    });
+    box.appendChild(p1);
+    box.appendChild(p2);
+    box.appendChild(b);
+    chantHost.appendChild(box);
+  }
+
+  function hasNoNotes(src) {
+    var i = src.indexOf('%%');
+    return i >= 0 && !src.slice(i + 2).trim();
+  }
+
   function pushPreview() {
     if (!previewOpen) return;
+    var src = cm.getValue();
+    if (hasNoNotes(src)) { showEmptyState(); return; }
     // Un seul rendu a la fois : sur les partitions longues, chaque
     // layout TexSurge est couteux — on garde seulement la derniere
     // version demandee dans la file.
     if (state._pvBusy) { state._pvQueued = true; return; }
     state._pvBusy = true;
     state._pvQueued = false;
-    Prev.renderGabc(cm.getValue(), effectiveParams(), chantHost,
+    Prev.renderGabc(src, effectiveParams(), chantHost,
       function () {
         state._pvBusy = false;
         if (state._pvQueued) {
@@ -249,72 +334,175 @@
       });
   }
 
-  function togglePreview(open) {
-    previewOpen = open;
-    previewPane.style.display = open ? 'flex' : 'none';
-    $('btn-preview').classList.toggle('active', open);
-    if (open) {
-      pushPreview();
-      // Re-render au redimensionnement. On observe le panneau (pas
-      // #chant) : sa largeur ne depend pas de la scrollbar verticale
-      // du score, ce qui evite une boucle de re-renders (clignotement).
-      if (!state._ro) {
-        state._lastPreviewW = 0;
-        state._ro = new ResizeObserver(function () {
-          var w = previewPane.clientWidth;
-          if (Math.abs(w - state._lastPreviewW) > 2) {
-            state._lastPreviewW = w;
-            schedulePreview();
-          }
-        });
-        state._ro.observe(previewPane);
+  /* ================= Disposition des panneaux ================= */
+
+  // Ordinateur : palette et apercu s'ouvrent independamment, et leur
+  // etat est memorise. Sous 900 px : un seul panneau a la fois, choisi
+  // par les onglets Code / Apercu / Symboles ; la palette s'ouvre en
+  // tiroir sous l'editeur pour garder le texte visible. Les panneaux
+  // sont montres par des classes de <body> (pal-open, pv-open).
+  var mqMobile = window.matchMedia('(max-width: 900px)');
+  var layout = { palette: false, preview: false, view: 'code' };
+
+  function readUi(key, dflt) {
+    try {
+      var v = localStorage.getItem(key);
+      return v == null ? dflt : v;
+    } catch (e) { return dflt; }
+  }
+  function writeUi(key, v) {
+    try { localStorage.setItem(key, v); } catch (e) {}
+  }
+
+  function ensurePreviewObserver() {
+    // Re-render au redimensionnement. On observe le panneau (pas
+    // #chant) : sa largeur ne depend pas de la scrollbar verticale
+    // du score, ce qui evite une boucle de re-renders (clignotement).
+    if (state._ro || !window.ResizeObserver) return;
+    state._lastPreviewW = 0;
+    state._ro = new ResizeObserver(function () {
+      var w = previewPane.clientWidth;
+      if (w && Math.abs(w - state._lastPreviewW) > 2) {
+        state._lastPreviewW = w;
+        schedulePreview();
       }
+    });
+    state._ro.observe(previewPane);
+  }
+
+  function applyLayout() {
+    var mobile = mqMobile.matches;
+    var body = document.body;
+    var palOpen = mobile ? layout.view === 'symbols' : layout.palette;
+    var pvOpen = mobile ? layout.view === 'preview' : layout.preview;
+    body.classList.toggle('is-mobile', mobile);
+    body.classList.toggle('pal-open', palOpen);
+    body.classList.toggle('pv-open', pvOpen);
+    body.dataset.view = mobile ? layout.view : 'code';
+    var bp = $('btn-preview'), bs = $('btn-symbols');
+    bp.classList.toggle('active', pvOpen);
+    bp.setAttribute('aria-pressed', String(pvOpen));
+    bs.classList.toggle('active', palOpen);
+    bs.setAttribute('aria-pressed', String(palOpen));
+    Array.prototype.forEach.call(document.querySelectorAll('#ed-tabs [role=tab]'),
+      function (t) {
+        var sel = t.dataset.view === layout.view;
+        t.setAttribute('aria-selected', String(sel));
+        t.tabIndex = sel ? 0 : -1;
+      });
+    var wasOpen = previewOpen;
+    previewOpen = pvOpen;
+    if (pvOpen) {
+      ensurePreviewObserver();
+      if (!wasOpen) pushPreview();
     }
+    // La taille de l'editeur a change.
+    requestAnimationFrame(function () { cm.refresh(); });
+  }
+
+  function togglePreview(open) {
+    if (mqMobile.matches) {
+      layout.view = open ? 'preview' : 'code';
+    } else {
+      layout.preview = open;
+      writeUi('gabc-ui-preview', open ? '1' : '0');
+    }
+    applyLayout();
+  }
+
+  function togglePalette(open) {
+    if (mqMobile.matches) {
+      layout.view = open ? 'symbols' : 'code';
+    } else {
+      layout.palette = open;
+      writeUi('gabc-ui-palette', open ? '1' : '0');
+    }
+    applyLayout();
   }
 
   $('btn-preview').addEventListener('click', function () {
-    togglePreview(!previewOpen);
+    togglePreview(!layout.preview);
+  });
+  $('btn-symbols').addEventListener('click', function () {
+    togglePalette(!layout.palette);
   });
   $('btn-preview-close').addEventListener('click', function () {
     togglePreview(false);
   });
 
-  /* Redimensionnement manuel du volet apercu (poignee a gauche). */
+  (function initTabs() {
+    var tabs = Array.prototype.slice.call(document.querySelectorAll('#ed-tabs [role=tab]'));
+    tabs.forEach(function (t, i) {
+      t.addEventListener('click', function () {
+        layout.view = t.dataset.view;
+        applyLayout();
+      });
+      // Fleches gauche/droite entre onglets (motif ARIA tablist).
+      t.addEventListener('keydown', function (e) {
+        var d = e.key === 'ArrowRight' ? 1 : (e.key === 'ArrowLeft' ? -1 : 0);
+        if (!d) return;
+        e.preventDefault();
+        var next = tabs[(i + d + tabs.length) % tabs.length];
+        layout.view = next.dataset.view;
+        applyLayout();
+        next.focus();
+      });
+    });
+  })();
+
+  /* Redimensionnement manuel du volet apercu (poignee a gauche) :
+   * souris, doigt ou stylet (Pointer Events), et clavier. */
   (function initPreviewResizer() {
     var rz = $('preview-resizer');
     if (!rz) return;
-    try {
-      var saved = parseInt(localStorage.getItem('gabc-preview-width'), 10);
-      if (saved >= 200 && saved <= 1200) {
-        previewPane.style.width = saved + 'px';
+    var MIN = 220, MAX = 900;
+
+    function setWidth(w, save) {
+      w = Math.round(Math.min(MAX, Math.max(MIN, w)));
+      previewPane.style.width = w + 'px';
+      rz.setAttribute('aria-valuenow', String(w));
+      if (save) {
+        writeUi('gabc-preview-width', String(w));
+        schedulePreview();
       }
-    } catch (e) {}
-    rz.addEventListener('mousedown', function (e) {
+    }
+
+    var saved = parseInt(readUi('gabc-preview-width', ''), 10);
+    if (saved >= 200 && saved <= 1200) setWidth(saved, false);
+    else rz.setAttribute('aria-valuenow', '380');
+
+    rz.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0) return;
       e.preventDefault();
       var startX = e.clientX;
       var startW = previewPane.getBoundingClientRect().width;
+      rz.setPointerCapture(e.pointerId);
       rz.classList.add('drag');
-      document.body.style.cursor = 'col-resize';
       document.body.style.userSelect = 'none';
-      function mv(ev) {
-        var w = Math.round(
-          Math.min(900, Math.max(220, startW + (startX - ev.clientX))));
-        previewPane.style.width = w + 'px';
-      }
+      function mv(ev) { setWidth(startW + (startX - ev.clientX), false); }
       function up() {
-        document.removeEventListener('mousemove', mv);
-        document.removeEventListener('mouseup', up);
+        rz.removeEventListener('pointermove', mv);
+        rz.removeEventListener('pointerup', up);
+        rz.removeEventListener('pointercancel', up);
         rz.classList.remove('drag');
-        document.body.style.cursor = '';
         document.body.style.userSelect = '';
-        try {
-          localStorage.setItem('gabc-preview-width',
-            String(previewPane.getBoundingClientRect().width | 0));
-        } catch (e2) {}
-        schedulePreview();
+        setWidth(previewPane.getBoundingClientRect().width, true);
       }
-      document.addEventListener('mousemove', mv);
-      document.addEventListener('mouseup', up);
+      rz.addEventListener('pointermove', mv);
+      rz.addEventListener('pointerup', up);
+      rz.addEventListener('pointercancel', up);
+    });
+
+    // La poignee est a gauche du volet : la fleche gauche l'elargit.
+    rz.addEventListener('keydown', function (e) {
+      var w = previewPane.getBoundingClientRect().width;
+      var step = e.shiftKey ? 60 : 20;
+      if (e.key === 'ArrowLeft') setWidth(w + step, true);
+      else if (e.key === 'ArrowRight') setWidth(w - step, true);
+      else if (e.key === 'Home') setWidth(MAX, true);
+      else if (e.key === 'End') setWidth(MIN, true);
+      else return;
+      e.preventDefault();
     });
   })();
 
@@ -380,6 +568,9 @@
           w = document.createElement('input');
           w.type = 'text';
         }
+        // Libelle associe au champ (lecteurs d'ecran, clic sur le libelle).
+        w.id = 'param-' + key.replace(/[^a-z0-9]+/gi, '-');
+        lab.htmlFor = w.id;
         w.addEventListener('input', function () { onParamChanged(key, w, kind); });
         w.addEventListener('change', function () { onParamChanged(key, w, kind); });
         row.appendChild(w);
@@ -402,6 +593,7 @@
               b.classList.add('swatch-none');
             }
             b.title = preset[0];
+            b.setAttribute('aria-label', label + ' : ' + preset[0]);
             b.dataset.name = preset[0];
             b.addEventListener('click', function () {
               w.value = preset[0];
@@ -479,6 +671,7 @@
       setWidgetValue(k, values[k]);
       syncSwatch(paramWidgets[k]);
     });
+    refreshParamsStatus();
   }
 
   function onParamChanged(key, el, kind) {
@@ -492,8 +685,11 @@
   }
 
   $('btn-params').addEventListener('click', function () {
-    paramsPane.classList.toggle('open');
-    this.classList.toggle('active', paramsPane.classList.contains('open'));
+    var open = paramsPane.classList.toggle('open');
+    this.classList.toggle('active', open);
+    this.setAttribute('aria-expanded', String(open));
+    // Petit ecran : les parametres sont sous le score, on y descend.
+    if (open && mqMobile.matches) paramsPane.scrollIntoView({ block: 'start', behavior: 'smooth' });
   });
 
   /* ---------- Recherche du JSON de parametres (regle du composer) */
@@ -622,7 +818,7 @@
       // Pas d'ecriture possible (input webkitdirectory, Firefox…).
       downloadParamsJson(data, comment);
       commitParams(data, comment);
-      setStatus('Paramètres téléchargés (Typo.json) : placez-le dans le dossier des partitions.');
+      setStatus('Paramètres téléchargés (Typo.json) : placez-le dans le dossier des partitions.', 'info');
       return true;
     }
     var backup = false;
@@ -643,13 +839,13 @@
       await writable.write(serializeParams(data, comment));
       await writable.close();
     } catch (e) {
-      setStatus('Impossible d\'écrire ' + target.name + ' : ' + e.message);
+      setStatus('Impossible d\'écrire ' + target.name + ' : ' + e.message, 'error');
       return false;
     }
     state.paramsFile = { name: target.name, handle: target.handle, chosen: !!target.chosen };
     commitParams(data, comment);
     setStatus('Paramètres enregistrés dans ' + target.name +
-              (backup ? ' (ancienne version : ' + target.name + '.bak)' : ''));
+              (backup ? ' (ancienne version : ' + target.name + '.bak)' : ''), 'ok');
     return true;
   }
 
@@ -787,15 +983,17 @@
     });
 
     showModal({
-      title: 'Parametres JSON de la partition',
+      title: 'Paramètres JSON de la partition',
       bodyEl: body,
       buttons: [
         { label: 'Annuler', cls: '', value: 'cancel' },
-        { label: 'Telecharger Typo.json', cls: '', value: 'download' },
+        { label: 'Importer un fichier…', cls: '', value: 'import' },
+        { label: 'Télécharger Typo.json', cls: '', value: 'download' },
         { label: 'Enregistrer', cls: 'primary', value: 'save' }
       ]
     }).then(function (btn) {
       if (!btn) return;
+      if (btn === 'import') { importJsonFromPicker(); return; }
       var result = {};
       Object.keys(fields).forEach(function (k) {
         var f = fields[k];
@@ -836,9 +1034,69 @@
     });
   }
 
+  // Import d'un JSON de parametres depuis le dialogue JSON.
+  async function importJsonFromPicker() {
+    if (!window.showOpenFilePicker) {
+      pickWithInput('.json', function (f) { importParamsJson(f, null); });
+      return;
+    }
+    var h;
+    try {
+      h = (await showOpenFilePicker({
+        multiple: false,
+        types: [{ description: 'Paramètres JSON',
+                  accept: { 'application/json': ['.json'] } }]
+      }))[0];
+    } catch (e) {
+      if (e.name !== 'AbortError') setStatus('Import impossible : ' + e.message, 'error');
+      return;
+    }
+    await importParamsJson(await h.getFile(), h);
+  }
+
   $('btn-json').addEventListener('click', openJsonDialog);
 
   /* ================= Modales generiques ================= */
+
+  // Les modales sont des <dialog> ouverts par showModal() : Echap,
+  // reste de la page inerte (le focus ne peut pas en sortir), puis
+  // retour du focus a l'element qui avait le focus avant l'ouverture.
+  function openDialog(dlg) {
+    if (dlg.open) return;
+    dlg._opener = document.activeElement;
+    if (typeof dlg.showModal === 'function') dlg.showModal();
+    else dlg.setAttribute('open', '');
+  }
+
+  function closeDialog(dlg) {
+    if (dlg.open) {
+      if (typeof dlg.close === 'function') dlg.close();
+      else dlg.removeAttribute('open');
+    }
+    var opener = dlg._opener;
+    dlg._opener = null;
+    if (opener && opener.focus && document.contains(opener)) {
+      try { opener.focus(); } catch (e) {}
+    }
+  }
+
+  // Clic sur le fond (hors de la boite) : ferme. Le bouton doit etre
+  // presse ET relache sur le fond, sinon une selection de texte
+  // commencee dans un champ fermerait la modale.
+  function onBackdropClick(dlg, close) {
+    var downOnBackdrop = false;
+    dlg.addEventListener('pointerdown', function (e) {
+      downOnBackdrop = e.target === dlg;
+    });
+    dlg.addEventListener('click', function (e) {
+      if (e.target === dlg && downOnBackdrop) close();
+      downOnBackdrop = false;
+    });
+  }
+
+  function anyDialogOpen() {
+    return !!document.querySelector('dialog[open]');
+  }
 
   var modalOverlay = $('prompt-modal');
   var modalTitle = $('prompt-title');
@@ -846,52 +1104,67 @@
   var modalInputZone = $('prompt-input-zone');
   var modalOk = $('prompt-ok');
   var modalCancel = $('prompt-cancel');
-  var modalResolver = null;
+  var modalFinish = null;
 
-  // modale simple : body (html ou noeud), zone de saisie optionnelle,
+  // Echap et clic sur le fond valent « Annuler » (null).
+  modalOverlay.addEventListener('cancel', function (e) {
+    e.preventDefault();
+    if (modalFinish) modalFinish(null);
+  });
+  onBackdropClick(modalOverlay, function () { if (modalFinish) modalFinish(null); });
+
+  // modale simple : body (texte ou noeud), zone de saisie optionnelle,
   // boutons personnalises [{label, cls, value}]
   function showModal(opts) {
+    // Une modale encore ouverte est annulee (sa promesse rend null).
+    if (modalFinish) modalFinish(null);
     return new Promise(function (resolve) {
-      modalResolver = resolve;
       modalTitle.textContent = opts.title || '';
       modalBody.innerHTML = '';
       if (opts.bodyEl) modalBody.appendChild(opts.bodyEl);
       else if (opts.body) modalBody.textContent = opts.body;
 
       modalInputZone.innerHTML = '';
-      modalOk.style.display = 'none';
-      modalCancel.style.display = 'none';
+      modalOk.hidden = true;
+      modalCancel.hidden = true;
       var actions = modalOverlay.querySelector('.modal-actions');
       // Retire les boutons custom precedents.
       Array.prototype.slice.call(actions.children).forEach(function (b) {
         if (b.id !== 'prompt-ok' && b.id !== 'prompt-cancel') b.remove();
       });
 
+      var done = false;
       var finish = function (value) {
-        modalOverlay.style.display = 'none';
-        modalResolver = null;
+        if (done) return;
+        done = true;
+        modalFinish = null;
+        closeDialog(modalOverlay);
         resolve(value);
       };
+      modalFinish = finish;
+      var focusEl = null;
 
       if (opts.input === 'text') {
         var inp = document.createElement('input');
         inp.type = 'text';
         inp.id = 'prompt-text-input';
+        inp.setAttribute('aria-labelledby', 'prompt-body');
         inp.value = opts.initial || '';
         modalInputZone.appendChild(inp);
         var submit = function () { finish(inp.value); };
         inp.addEventListener('keydown', function (e) {
-          if (e.key === 'Enter') submit();
+          if (e.key === 'Enter') { e.preventDefault(); submit(); }
         });
         modalOk.textContent = 'OK';
-        modalOk.style.display = '';
+        modalOk.hidden = false;
         modalOk.onclick = submit;
-        modalCancel.style.display = '';
+        modalCancel.hidden = false;
         modalCancel.onclick = function () { finish(null); };
-        setTimeout(function () { inp.focus(); inp.select(); }, 30);
+        focusEl = inp;
       } else if (opts.input === 'select') {
         var sel = document.createElement('select');
         sel.id = 'prompt-select-input';
+        sel.setAttribute('aria-labelledby', 'prompt-title');
         opts.options.forEach(function (o) {
           var opt = document.createElement('option');
           opt.value = o[0];
@@ -901,11 +1174,11 @@
         modalInputZone.appendChild(sel);
         var submitSel = function () { finish(sel.value); };
         modalOk.textContent = 'OK';
-        modalOk.style.display = '';
+        modalOk.hidden = false;
         modalOk.onclick = submitSel;
-        modalCancel.style.display = '';
+        modalCancel.hidden = false;
         modalCancel.onclick = function () { finish(null); };
-        setTimeout(function () { sel.focus(); }, 30);
+        focusEl = sel;
       } else {
         (opts.buttons || [{ label: 'OK', cls: 'primary', value: 'ok' }])
           .forEach(function (b) {
@@ -914,13 +1187,15 @@
             btn.textContent = b.label;
             btn.onclick = function () { finish(b.value); };
             actions.appendChild(btn);
+            if (b.cls === 'primary' || !focusEl) focusEl = btn;
           });
       }
 
-      modalOverlay.style.display = 'flex';
-      modalOverlay.onclick = function (e) {
-        if (e.target === modalOverlay) finish(null);
-      };
+      openDialog(modalOverlay);
+      if (focusEl) {
+        focusEl.focus();
+        if (focusEl.select && opts.input === 'text') focusEl.select();
+      }
     });
   }
 
@@ -1010,6 +1285,7 @@
     state.paramsFile = null;
     state.paramsCache = {};
     state.paramOverrides = {};
+    refreshParamsStatus();
   }
 
   /* ================= Palette symboles ================= */
@@ -1059,18 +1335,26 @@
     Pal.PALETTE_SECTIONS.forEach(function (sec, si) {
       var title = sec[0], entries = sec[1];
       var h = document.createElement('button');
+      h.type = 'button';
       h.className = 'pal-section-btn';
       h.textContent = '▾ ' + title;
+      h.setAttribute('aria-expanded', 'true');
       var grid = document.createElement('div');
       grid.className = 'pal-grid';
-      grid.style.display = 'grid';
+      grid.id = 'pal-grid-' + si;
+      grid.setAttribute('role', 'group');
+      grid.setAttribute('aria-label', title);
+      h.setAttribute('aria-controls', grid.id);
 
       entries.forEach(function (entry, ei) {
         var iconText = entry[0], snippet = entry[1], tip = entry[2], mode = entry[3];
         var key = si + 'x' + ei;
         var btn = document.createElement('button');
+        btn.type = 'button';
         btn.className = 'pal-btn';
         btn.title = tip;
+        // Le bouton n'a souvent qu'une icone : nom lisible + code.
+        btn.setAttribute('aria-label', tip + ' (' + iconText + ')');
         // Icone texte par defaut.
         var span = document.createElement('span');
         span.className = 'pal-text';
@@ -1103,9 +1387,9 @@
       });
 
       h.addEventListener('click', function () {
-        var open = grid.style.display !== 'none';
-        grid.style.display = open ? 'none' : 'grid';
-        h.textContent = (open ? '▸ ' : '▾ ') + title;
+        var closed = grid.classList.toggle('closed');
+        h.textContent = (closed ? '▸ ' : '▾ ') + title;
+        h.setAttribute('aria-expanded', String(!closed));
       });
       host.appendChild(h);
       host.appendChild(grid);
@@ -1301,7 +1585,7 @@
   function openHelp() {
     var grid = $('help-grid');
     grid.innerHTML = '';
-    $('help-modal').style.display = 'flex';
+    openDialog($('help-modal'));
 
     Pal.PALETTE_SECTIONS.forEach(function (sec, si) {
       var title = sec[0], entries = sec[1];
@@ -1377,11 +1661,13 @@
 
   $('btn-help').addEventListener('click', openHelp);
   $('help-close').addEventListener('click', function () {
-    $('help-modal').style.display = 'none';
+    closeDialog($('help-modal'));
   });
-  $('help-modal').addEventListener('click', function (e) {
-    if (e.target === $('help-modal')) $('help-modal').style.display = 'none';
+  $('help-modal').addEventListener('cancel', function (e) {
+    e.preventDefault();
+    closeDialog($('help-modal'));
   });
+  onBackdropClick($('help-modal'), function () { closeDialog($('help-modal')); });
 
   /* ================= Nettoyage GABC ================= */
 
@@ -1408,7 +1694,7 @@
       }
       if (cm.getValue() !== content) {
         // Texte modifie pendant les questions : ne pas l'ecraser.
-        setStatus('Nettoyage abandonné : le texte a changé pendant les questions.');
+        setStatus('Nettoyage abandonné : le texte a changé pendant les questions.', 'error');
         return;
       }
       state.suppressChange = true;
@@ -1418,12 +1704,12 @@
       refreshStatus();
       schedulePreview();
       saveDraft();
-      setStatus('GABC nettoyé.');
+      setStatus('GABC nettoyé.', 'ok');
     } catch (e) {
       if (Cleaner.isCancel(e)) {
-        setStatus('Nettoyage annulé : texte inchangé.');
+        setStatus('Nettoyage annulé : texte inchangé.', 'info');
       } else {
-        setStatus('Nettoyage impossible : ' + e.message);
+        setStatus('Nettoyage impossible : ' + e.message, 'error');
       }
     }
   });
@@ -1525,97 +1811,131 @@
       state.paramsComment = typeof data._comment === 'string' ? data._comment : null;
       reloadParamWidgets();
       schedulePreview();
-      setStatus('Paramètres importés depuis ' + file.name);
+      setStatus('Paramètres importés depuis ' + file.name, 'ok');
     } catch (e) {
-      setStatus('JSON invalide : ' + e.message);
+      setStatus('JSON invalide : ' + e.message, 'error');
     }
   }
 
-  $('btn-open').addEventListener('click', async function () {
-    if (window.showOpenFilePicker) {
-      try {
-        // Pas de filtre MIME : .gabc/.tex n'ont pas de type connu,
-        // un filtre risquerait de les masquer dans le selecteur.
-        var handles = await showOpenFilePicker({ multiple: false });
-        var h = handles[0];
-        if (h.name.toLowerCase().endsWith('.json')) {
-          await importParamsJson(await h.getFile(), h);
-          return;
-        }
-        if (!(await guardDirty())) return;
-        if (!(await guardParams())) return;
-        leaveDirectory();
-        await openFileHandle(h);
-        return;
-      } catch (e) {
-        if (e.name === 'AbortError') return;
-      }
-    }
-    // Fallback input fichier.
-    $('file-input').accept = '.gabc,.tex';
-    $('file-input').onchange = function () {
+  // Un JSON choisi par « Ouvrir… » n'est jamais importe en silence :
+  // il remplacerait les parametres de l'apercu sans que le texte change.
+  async function confirmJsonImport(file, handle) {
+    var r = await showModal({
+      title: 'Fichier de paramètres',
+      body: '« ' + file.name + ' » est un fichier JSON, pas une partition.\n\n' +
+        'L\'utiliser comme paramètres de l\'aperçu (Typo.json) ? ' +
+        'Le texte de la partition ne change pas.',
+      buttons: [
+        { label: 'Annuler', cls: '', value: 'cancel' },
+        { label: 'Importer les paramètres', cls: 'primary', value: 'import' }
+      ]
+    });
+    if (r === 'import') await importParamsJson(file, handle);
+  }
+
+  // Selecteur de repli (<input type=file>). click() doit venir avant
+  // tout await : sinon le navigateur bloque l'ouverture du selecteur.
+  function pickWithInput(accept, onFile) {
+    var input = $('file-input');
+    input.accept = accept;
+    input.onchange = function () {
       var f = this.files[0];
       this.value = '';
-      if (!f) return;
-      (async function () {
-        if (!(await guardDirty())) return;
-        if (!(await guardParams())) return;
-        leaveDirectory();
-        await openFileObject(f);
-      })();
+      if (f) onFile(f);
     };
-    $('file-input').click();
+    input.click();
+  }
+
+  async function openChosenSource(file, handle) {
+    if (!(await guardDirty())) return;
+    if (!(await guardParams())) return;
+    leaveDirectory();
+    if (handle) await openFileHandle(handle);
+    else await openFileObject(file);
+  }
+
+  function isJsonName(name) { return /\.json$/i.test(name || ''); }
+
+  $('btn-open').addEventListener('click', async function () {
+    if (!window.showOpenFilePicker) {
+      pickWithInput('.gabc,.tex,.json', function (f) {
+        if (isJsonName(f.name)) confirmJsonImport(f, null);
+        else openChosenSource(f, null);
+      });
+      return;
+    }
+    var h;
+    try {
+      // Pas de filtre MIME : .gabc/.tex n'ont pas de type connu,
+      // un filtre risquerait de les masquer dans le selecteur.
+      h = (await showOpenFilePicker({ multiple: false }))[0];
+    } catch (e) {
+      if (e.name !== 'AbortError') setStatus('Ouverture impossible : ' + e.message, 'error');
+      return;
+    }
+    if (isJsonName(h.name)) await confirmJsonImport(await h.getFile(), h);
+    else await openChosenSource(null, h);
   });
 
+  // Seuls les fichiers du dossier lui-meme comptent, comme avec
+  // showDirectoryPicker : webkitdirectory renvoie aussi ceux des
+  // sous-dossiers (« dossier/sous/x.gabc »), dont les noms peuvent se
+  // repeter.
+  function topLevelFiles(files) {
+    return files.filter(function (f) {
+      var path = String(f.webkitRelativePath || '');
+      return !path || path.split('/').length === 2;
+    });
+  }
+
+  async function openDirFromInput(all) {
+    if (!(await guardDirty())) return;
+    if (!(await guardParams())) return;
+    leaveDirectory();
+    // Nom du dossier (cle des brouillons) : 1er segment du chemin.
+    state.dirLabel = String(all[0].webkitRelativePath || '').split('/')[0];
+    var files = topLevelFiles(all);
+    // Les JSON entrent dans dirFiles pour findParamsFile (regle
+    // du composer : *Typo*.json, sinon le plus recent *.json).
+    state.dirFiles = files
+      .filter(function (f) { return /\.(gabc|tex|json)$/i.test(f.name); })
+      .map(function (f) { return { name: f.name, file: f }; })
+      .sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; });
+    var firstSrc = sourceFiles()[0];
+    if (firstSrc) {
+      await openFileObject(firstSrc.file);
+    } else {
+      await newFile();
+      setStatus('Dossier ouvert (aucun .gabc/.tex)');
+    }
+  }
+
   $('btn-opendir').addEventListener('click', async function () {
+    if (!window.showDirectoryPicker) {
+      // Repli : input webkitdirectory (lecture seule). Selecteur
+      // d'abord, questions (modifications non enregistrees) ensuite.
+      var input = $('dir-input');
+      input.onchange = function () {
+        var all = Array.prototype.slice.call(this.files);
+        this.value = '';
+        if (all.length) openDirFromInput(all);
+      };
+      input.click();
+      return;
+    }
     // Comme pour un fichier : ne pas perdre les modifications
     // non enregistrees en changeant de dossier (texte et parametres).
     if (!(await guardDirty())) return;
     if (!(await guardParams())) return;
-    if (window.showDirectoryPicker) {
-      try {
-        var dir = await showDirectoryPicker({ mode: 'readwrite' });
-        leaveDirectory();
-        await loadDirectory(dir, null);
-        return;
-      } catch (e) {
-        if (e.name === 'AbortError') return;
-      }
+    var dir;
+    try {
+      dir = await showDirectoryPicker({ mode: 'readwrite' });
+    } catch (e) {
+      if (e.name !== 'AbortError') setStatus('Ouverture du dossier impossible : ' + e.message, 'error');
+      return;
     }
-    // Fallback : input webkitdirectory (lecture seule).
-    $('dir-input').onchange = async function () {
-      var files = Array.prototype.slice.call(this.files);
-      this.value = '';
-      if (!files.length) return;
-      leaveDirectory();
-      // Nom du dossier (cle des brouillons) : 1er segment du chemin.
-      state.dirLabel = String(files[0].webkitRelativePath || '').split('/')[0];
-      state.dirFiles = files
-        .filter(function (f) {
-          var n = f.name.toLowerCase();
-          return n.endsWith('.gabc') || n.endsWith('.tex');
-        })
-        .map(function (f) { return { name: f.name, file: f }; })
-        .sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; });
-      var jsons = files.filter(function (f) { return /\.json$/i.test(f.name); });
-      // Les JSON entrent dans dirFiles pour findParamsFile (regle
-      // du composer : *Typo*.json, sinon le plus recent *.json).
-      jsons.forEach(function (j) {
-        state.dirFiles.push({ name: j.name, file: j });
-      });
-      state.dirFiles.sort(function (a, b) {
-        return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1;
-      });
-      var firstSrc = state.dirFiles.filter(function (f) {
-        return /\.(gabc|tex)$/i.test(f.name);
-      })[0];
-      if (firstSrc) {
-        await openFileObject(firstSrc.file);
-      } else {
-        await newFile();
-      }
-    };
-    $('dir-input').click();
+    leaveDirectory();
+    await loadDirectory(dir, null);
   });
 
   async function loadDirectory(dirHandle, initialName) {
@@ -1664,6 +1984,8 @@
     var files = sourceFiles();
     var sel = $('nav-files');
     sel.innerHTML = '';
+    document.body.classList.toggle('no-dir', !files.length);
+    sel.disabled = !files.length;
     if (!files.length) {
       var opt = document.createElement('option');
       opt.textContent = '—';
@@ -1733,8 +2055,14 @@
   var gbHits = [];
   var gbSel = -1;
 
+  function gbShow(open) {
+    gbResults.hidden = !open;
+    gbInput.setAttribute('aria-expanded', String(open));
+    if (!open) gbInput.removeAttribute('aria-activedescendant');
+  }
+
   function gbHide() {
-    gbResults.style.display = 'none';
+    gbShow(false);
     gbHits = [];
     gbSel = -1;
   }
@@ -1753,6 +2081,10 @@
         var b = document.createElement('button');
         b.type = 'button';
         b.className = 'gb-item';
+        b.id = 'gb-opt-' + i;
+        b.tabIndex = -1;
+        b.setAttribute('role', 'option');
+        b.setAttribute('aria-selected', 'false');
         var inc = document.createElement('span');
         inc.className = 'gb-inc';
         inc.textContent = h.incipit || ('#' + h.id);
@@ -1774,7 +2106,8 @@
         gbResults.appendChild(b);
       });
     }
-    gbResults.style.display = 'block';
+    gbInput.removeAttribute('aria-activedescendant');
+    gbShow(true);
   }
 
   function gbRenderNote(text, cls) {
@@ -1783,7 +2116,7 @@
     d.className = cls || 'gb-loading';
     d.textContent = text;
     gbResults.appendChild(d);
-    gbResults.style.display = 'block';
+    gbShow(true);
   }
 
   function gbSearch() {
@@ -1806,7 +2139,11 @@
     var items = gbResults.querySelectorAll('.gb-item');
     items.forEach(function (el, i) {
       el.classList.toggle('sel', i === gbSel);
-      if (i === gbSel) el.scrollIntoView({ block: 'nearest' });
+      el.setAttribute('aria-selected', String(i === gbSel));
+      if (i === gbSel) {
+        el.scrollIntoView({ block: 'nearest' });
+        gbInput.setAttribute('aria-activedescendant', el.id);
+      }
     });
   }
 
@@ -1828,7 +2165,7 @@
         (hit.incipit ? ' — ' + hit.incipit : ''));
       syncNav();
     } catch (e) {
-      setStatus('GregoBase : ' + e.message);
+      setStatus('GregoBase : ' + e.message, 'error');
     }
   }
 
@@ -1860,6 +2197,7 @@
     // Texte a ecrire avec le format du fichier lu (BOM, CRLF), en UTF-8.
     var text = TF.encode(cm.getValue(), state.fileFormat);
     var name = state.fileName || 'nouveau.gabc';
+    var downloaded = false;
     if (!name.toLowerCase().endsWith('.gabc') &&
         !name.toLowerCase().endsWith('.tex')) {
       name += '.gabc';
@@ -1878,7 +2216,7 @@
           initial: name
         });
         if (newName == null || !newName.trim()) {
-          setStatus('Enregistrement annule.');
+          setStatus('Enregistrement annulé.');
           return false;
         }
         newName = newName.trim();
@@ -1892,15 +2230,15 @@
         if (exists) {
           var ov = await showModal({
             title: 'Fichier existant',
-            body: '« ' + newName + ' » existe deja dans le dossier. ' +
-                  'L\'ecraser ?',
+            body: '« ' + newName + ' » existe déjà dans le dossier. ' +
+                  'L\'écraser ?',
             buttons: [
               { label: 'Annuler', cls: '', value: 'cancel' },
-              { label: 'Ecraser', cls: 'danger', value: 'ok' }
+              { label: 'Écraser', cls: 'danger', value: 'ok' }
             ]
           });
           if (ov !== 'ok') {
-            setStatus('Enregistrement annule.');
+            setStatus('Enregistrement annulé.');
             return false;
           }
         }
@@ -1916,10 +2254,31 @@
         refreshStatus();
         await loadDirectory(state.dirHandle, newName);
         await persistParams();
-        setStatus('Enregistré : ' + newName);
+        setStatus('Enregistré : ' + newName, 'ok');
         return true;
+      } else if (window.showSaveFilePicker) {
+        // Fichier hors dossier (nouveau, GregoBase) : l'utilisateur
+        // choisit ou l'ecrire ; les enregistrements suivants y vont.
+        var picked;
+        try {
+          picked = await showSaveFilePicker({ suggestedName: name });
+        } catch (e) {
+          if (e.name === 'AbortError') {
+            setStatus('Enregistrement annulé.');
+            return false;
+          }
+          throw e;
+        }
+        var wp = await picked.createWritable();
+        await wp.write(text);
+        await wp.close();
+        clearDraft(name);
+        state.fileHandle = picked;
+        name = picked.name;
+        setFileName(name);
       } else {
-        // Telechargement simple.
+        // Telechargement simple (navigateur sans File System Access).
+        downloaded = true;
         var blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
         var a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
@@ -1939,11 +2298,13 @@
           { encoding: 'utf-8', converted: false });
       }
       refreshStatus();
-      setStatus('Enregistré : ' + name);
+      setStatus(downloaded
+        ? 'Téléchargé : ' + name + ' (dossier des téléchargements)'
+        : 'Enregistré : ' + name, 'ok');
       await persistParams();
       return true;
     } catch (e) {
-      setStatus('Enregistrement impossible : ' + e.message);
+      setStatus('Enregistrement impossible : ' + e.message, 'error');
       return false;
     }
   }
@@ -1972,6 +2333,11 @@
     exportFormat.appendChild(opt);
   });
   exportFormat.value = 'auto';
+  var savedFormat = readUi('gabc-export-format', '');
+  if (savedFormat && Prev.PAGE_FORMATS[savedFormat]) exportFormat.value = savedFormat;
+  exportFormat.addEventListener('change', function () {
+    writeUi('gabc-export-format', this.value);
+  });
 
   function currentStem() {
     var text = cm.getValue();
@@ -1996,9 +2362,9 @@
     p.then(function (n) {
       setStatus('Export « ' + kind.toUpperCase() + ' » (' +
                 Prev.PAGE_FORMATS[fmt].label + ')' +
-                (n > 1 ? ' — ' + n + ' pages' : '') + ' terminé.');
+                (n > 1 ? ' — ' + n + ' pages' : '') + ' terminé.', 'ok');
     }).catch(function (e) {
-      setStatus('Export impossible : ' + e.message);
+      setStatus('Export impossible : ' + e.message, 'error');
     });
   }
 
@@ -2014,15 +2380,107 @@
   syncNav();
   updateNeumeInput();
 
-  // Comme le bureau : palette et apercu sont fermes par defaut,
-  // ouverts via les boutons « Symboles » / « Aperçu ».
-  paletteEl.style.display = 'none';
-  previewPane.style.display = 'none';
-  $('btn-symbols').addEventListener('click', function () {
-    var open = paletteEl.style.display === 'none';
-    paletteEl.style.display = open ? 'flex' : 'none';
-    this.classList.toggle('active', open);
+  // Etat memorise des panneaux. Premiere visite : la palette est
+  // fermee (comme au bureau) et l'apercu ouvert sur un grand ecran.
+  layout.palette = readUi('gabc-ui-palette', '0') === '1';
+  layout.preview = readUi('gabc-ui-preview', window.innerWidth > 1200 ? '1' : '0') === '1';
+  applyLayout();
+  if (mqMobile.addEventListener) mqMobile.addEventListener('change', applyLayout);
+  else if (mqMobile.addListener) mqMobile.addListener(applyLayout);
+
+  /* ---------- Menu « ⋯ » des petits ecrans ---------- */
+
+  // Sous 600 px, les actions secondaires (Dossier, Nettoyer, æ/œ,
+  // Style, JSON) sont deplacees dans le menu ; elles reviennent a leur
+  // place au-dela. Deplacer les noeuds garde leurs ecouteurs.
+  (function initToolbarMenu() {
+    var mqCompact = window.matchMedia('(max-width: 600px)');
+    var menu = $('tb-menu'), more = $('btn-more');
+    var items = Array.prototype.slice.call(
+      document.querySelectorAll('#ed-toolbar > .tb-secondary'));
+    items.forEach(function (el) {
+      var mark = document.createComment('tb');
+      el.parentNode.insertBefore(mark, el);
+      el._home = mark;
+    });
+    function setOpen(open) {
+      menu.hidden = !open;
+      more.setAttribute('aria-expanded', String(open));
+    }
+    function place() {
+      items.forEach(function (el) {
+        if (mqCompact.matches) menu.appendChild(el);
+        else el._home.parentNode.insertBefore(el, el._home.nextSibling);
+      });
+      setOpen(false);
+    }
+    more.addEventListener('click', function () { setOpen(menu.hidden); });
+    // Une action du menu le referme (pas la case æ/œ ni le style).
+    menu.addEventListener('click', function (e) {
+      if (e.target.closest('button')) setOpen(false);
+    });
+    document.addEventListener('pointerdown', function (e) {
+      if (!menu.hidden && !menu.contains(e.target) && e.target !== more) setOpen(false);
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !menu.hidden) { setOpen(false); more.focus(); }
+    });
+    place();
+    if (mqCompact.addEventListener) mqCompact.addEventListener('change', place);
+    else if (mqCompact.addListener) mqCompact.addListener(place);
+  })();
+
+  /* ---------- Bandeau beta refermable ---------- */
+
+  if (readUi('gabc-beta-hidden', '0') === '1') $('beta-banner').hidden = true;
+  $('beta-close').addEventListener('click', function () {
+    $('beta-banner').hidden = true;
+    writeUi('gabc-beta-hidden', '1');
+    requestAnimationFrame(function () { cm.refresh(); });
   });
+
+  /* ---------- Navigateurs sans File System Access ---------- */
+
+  // iOS, Firefox, Safari : pas d'ecriture sur le disque, les fichiers
+  // sont telecharges. « Dossier… » n'est garde que s'il fonctionne
+  // (repli webkitdirectory, absent d'iOS et d'Android).
+  (function initCapabilities() {
+    var ua = navigator.userAgent || '';
+    var mobileOs = /iP(hone|od|ad)|Android/.test(ua) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var canPickDir = !!window.showDirectoryPicker ||
+      (!mobileOs && 'webkitdirectory' in document.createElement('input'));
+    if (!canPickDir) $('btn-opendir').hidden = true;
+    if (!window.showOpenFilePicker) $('status-limited').hidden = false;
+  })();
+
+  /* ---------- Raccourcis clavier ---------- */
+
+  // Ctrl/Cmd+S enregistre, Ctrl/Cmd+O ouvre (aussi depuis CodeMirror :
+  // ecoute en phase de capture). Inactifs quand une modale est ouverte.
+  document.addEventListener('keydown', function (e) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+    var k = (e.key || '').toLowerCase();
+    if (k !== 's' && k !== 'o') return;
+    e.preventDefault();
+    if (anyDialogOpen()) return;
+    if (k === 's') saveCurrent();
+    else $('btn-open').click();
+  }, true);
+
+  /* ---------- Clavier virtuel ---------- */
+
+  // Sur ecran tactile, la page suit la zone visible : le clavier
+  // virtuel ne cache plus la barre d'outils ni la ligne en cours.
+  if (window.visualViewport && window.matchMedia('(pointer: coarse)').matches) {
+    var vv = window.visualViewport;
+    var fitViewport = function () {
+      document.body.style.height = Math.round(vv.height) + 'px';
+      if (window.scrollY) window.scrollTo(0, 0);
+    };
+    vv.addEventListener('resize', fitViewport);
+    fitViewport();
+  }
 
   // Parametres : valeurs par defaut du schema.
   state.paramsCache = {};
