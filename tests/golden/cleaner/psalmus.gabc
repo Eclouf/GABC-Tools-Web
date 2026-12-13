@@ -6,9 +6,9 @@ language: Latin;
 
 office-part: Psalmus;
 annotation:;
-annotation:8.;
+annotation:8. G;
 mode:8;
-mode-differentia:;
+mode-differentia:G;
 commentary: ;
 
 %%

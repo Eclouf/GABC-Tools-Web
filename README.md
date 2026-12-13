@@ -106,7 +106,13 @@ desktop; HTML/JS on the web).
 - `palette-data.js` — `PALETTE_SECTIONS` and canvas icons.
 - `params-data.js` — `default_param` schema, `PREVIEW_PARAMS`,
   `PARAM_SECTIONS`.
-- `cleaner.js` — JS port of `core/cleaner.py` (`CleanGABC`).
+- `cleaner.js` — JS port of `core/cleaner.py` (`CleanGABC`). The
+  æ/œ ligatures are optional (toolbar checkbox, off by default).
+- `gabc-header.js` — port of `core/gabc_header.py` and
+  `core/header_templates.py`: header parsing (unknown fields kept),
+  Classique template, rules (language, mode-differentia, annotation).
+- `textfile.js` — port of `core/textfile.py`: UTF-8, falling back to
+  Windows-1252; BOM and CRLF are kept on save.
 
 Vendor: `site/assets/vendor/texsurge.min.js` (neume SVG rendering
 engine, ex-ExSurge) and `site/assets/vendor/codemirror/` (CodeMirror 5,
@@ -194,9 +200,11 @@ branch and pull request, and before each GitHub Pages deployment
   cleaner. After an intended change, regenerate them with
   `GABC_UPDATE_GOLDEN=1 npm test` (PowerShell:
   `$env:GABC_UPDATE_GOLDEN=1; npm test`) and review `git diff tests/golden/`.
-- **Desktop comparison**: the body produced by the web cleaner must
-  match the desktop references (`tests/fixtures/desktop-golden/`, copied
-  from gabc-tools). `\*` (desktop) and `*` (web) are treated as equal.
+- **Desktop comparison**: the whole file produced by the web cleaner
+  (header included, ligatures on) must match the desktop references
+  (`tests/fixtures/desktop-golden/`, copied from gabc-tools). `\*`
+  (desktop) and `*` (web) are treated as equal. Intended differences
+  are listed in `KNOWN_DIVERGENCES` (`tests/cleaner.test.mjs`).
 - **Known bugs** (`tests/known-bugs.test.mjs`) describe the expected
   behaviour and pass while the bug exists. When a fix makes one fail
   with "bug … corrigé", turn `knownBug()` into `test()`.

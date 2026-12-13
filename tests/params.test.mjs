@@ -45,6 +45,16 @@ test('flattenParams : le nom actuel l\'emporte sur l\'alias es-*', () => {
   assert.equal(out['rubric-color'], '#222');
 });
 
+test('flattenParams : ignore les métadonnées « _… » comme _comment (2.6)', () => {
+  const out = P.flattenParams({ _comment: 'note', layout: { _x: 1, staffsize: '16' } });
+  assert.deepEqual(plain(out), { staffsize: '16' });
+});
+
+test('flattenParams : une clé de premier niveau prime sur une clé groupée (2.6)', () => {
+  assert.equal(P.flattenParams({ staffsize: '17', layout: { staffsize: '16' } }).staffsize, '17');
+  assert.equal(P.flattenParams({ layout: { staffsize: '16' }, staffsize: '17' }).staffsize, '17');
+});
+
 test('orderedParams : suit PARAM_SECTIONS, puis DEFAULT_PARAM, puis le reste', () => {
   const order = [];
   P.PARAM_SECTIONS.forEach((s) => s[1].forEach((k) => {

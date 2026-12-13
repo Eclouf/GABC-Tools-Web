@@ -385,23 +385,33 @@
     'es-italic-elision': 'italic-elision'
   };
 
-  function flattenParams(obj) {
-    var out = {};
-    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return out;
+  // Aplatit un JSON groupe/« range » par sections et traduit les
+  // anciens noms es-* : retourne toujours une carte plate cle -> valeur
+  // (port de flattenParams de assets/preview.html, gabc-tools).
+  // Les cles de premier niveau priment sur les cles groupees homonymes ;
+  // les metadonnees « _… » (comme _comment) ne sont pas des parametres.
+  function flattenParams(obj, isRoot) {
+    var grouped = {};
+    var topLevel = {};
+    if (isRoot === undefined) isRoot = true;
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return {};
     Object.keys(obj).forEach(function (k) {
       var key = String(k).trim();
-      if (!key) return;
+      if (!key || key.charAt(0) === '_') return;
       var v = obj[k];
       if (v && typeof v === 'object' && !Array.isArray(v)) {
-        // Section imbriquee : on aplatit recursivement.
-        var sub = flattenParams(v);
-        Object.keys(sub).forEach(function (sk) { out[sk] = sub[sk]; });
+        var sub = flattenParams(v, false);
+        Object.keys(sub).forEach(function (sk) { grouped[sk] = sub[sk]; });
+      } else if (isRoot) {
+        topLevel[key] = v;
       } else {
-        out[key] = v;
+        grouped[key] = v;
       }
     });
-    // Anciens noms « es-* » : on les traduit en noms actuels
-    // (le nom sans prefixe l'emporte s'il est present).
+    var out = grouped;
+    Object.keys(topLevel).forEach(function (k) { out[k] = topLevel[k]; });
+    // Anciens noms « es-* » : traduits en noms actuels (le nom sans
+    // prefixe l'emporte s'il est present).
     Object.keys(ES_ALIASES).forEach(function (old) {
       if (out[old] !== undefined) {
         var nw = ES_ALIASES[old];

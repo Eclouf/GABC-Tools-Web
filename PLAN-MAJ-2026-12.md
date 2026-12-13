@@ -110,6 +110,20 @@ Chaque lot fait l'objet d'un commit, ou d'une PR, et se teste séparément. L'or
 
 ### Lot 2 : intégrité des données (paramètres, brouillons, nettoyeur, encodage), environ 3 j
 
+> **Fait le 13/12/2026** (branche `lot0-tests`). `npm test` lance 80 tests et le test de fumée.
+> - Nouveaux modules :
+>   - `gabc-header.js` porte `gabc_header.py` et `header_templates.py` : lecture de l'en-tête, modèle Classique, règles. Il sert de socle au lot 6.
+>   - `textfile.js` porte `textfile.py`.
+> - Le nettoyeur produit maintenant le même fichier complet que le bureau, en-tête compris, pour 5 des 6 fichiers de référence. Seul `kyriale.gabc` diffère, à cause de la correction 2.14 (voir la section 4).
+> - 2.4 : les nombres écrits comme chaînes (`"17"`) suivent la convention du schéma du bureau. Ce n'était pas un défaut. Seule la détection des cases à cocher a été corrigée : elle suit maintenant le schéma.
+> - « Ouvrir… » sur un fichier hors du dossier courant quitte désormais ce dossier, pour qu'on n'écrive pas les paramètres au mauvais endroit.
+> - Vérifié dans Edge headless : l'éditeur se charge sans erreur JavaScript, l'option æ/œ fonctionne et l'annulation laisse le texte inchangé.
+> - À vérifier à la main dans Chrome ou Edge, car ces points demandent l'API Fichiers :
+>   - enregistrement de Typo.json et copie `.bak` (2.1, 2.2, 2.5) ;
+>   - changement de dossier avec des paramètres non enregistrés (2.3) ;
+>   - brouillons (2.8, 2.9) ;
+>   - réécriture d'un fichier CRLF, avec BOM ou en Windows-1252 (2.15).
+
 **Paramètres / Typo.json**
 
 | # | Tâche | Où | Cert. | Taille |
@@ -232,7 +246,7 @@ Chaque lot fait l'objet d'un commit, ou d'une PR, et se teste séparément. L'or
 ## 4. Points à reporter ensuite au bureau
 
 L'audit web a trouvé des défauts qui existent aussi dans `gabc-tools` :
-- les sauts de ligne après `(;)` décidés d'après la première occurrence (2.14) ;
+- les sauts de ligne après `(;)` décidés d'après la première occurrence (2.14). Corrigé côté web. Au bureau, `kyriale.gabc` garde en plus une ligne vide après le dernier `(::)` ;
 - la pagination d'export qui coupe une portée (4.2) ;
 - les décisions D2 (`\*`) et D3 (ligatures), à appliquer pareil des deux côtés ;
 - `tools/build-gregobase-meta.mjs`, qui n'existe que côté web.
