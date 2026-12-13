@@ -73,12 +73,19 @@ desktop; HTML/JS on the web).
 │   ├── PARAMETRES-CORRESPONDANCE.md
 │   ├── GREGORIOTEX-TEXSURGE.md # GregorioTeX ↔ TexSurge reference
 │   └── SYNTHESE-PARAMETRES.md  # three-source synthesis
+├── package.json                # npm test / npm start (no dependencies)
 ├── tests/
+│   ├── *.test.mjs              # unit tests (node --test): cleaner, params,
+│   │                           #   preview, GregoBase, known bugs
+│   ├── helpers.mjs             # loads site scripts in a vm, golden files
 │   ├── smoke.mjs               # Node smoke test (SVG rendering)
-│   └── fixtures/               # test samples (test-exemple.gabc, test-Typo.json)
+│   ├── golden/cleaner/         # reference outputs of the web cleaner
+│   └── fixtures/               # test samples; gabc/ and desktop-golden/
+│                               #   are copied from gabc-tools
 └── tools/
     ├── build-gregobase-meta.mjs  # regenerates gregobase-meta.json (version/mode)
-    └── build-gregobase-site.mjs  # generates index + assets/gabc/*.json.gz shards
+    ├── build-gregobase-site.mjs  # generates index + assets/gabc/*.json.gz shards
+    └── gregobase-sql.mjs         # SQL dump parser (used by the build)
 ```
 
 ## Modules (`site/assets/js/`)
@@ -172,12 +179,30 @@ the generated files either, via the proxy.
 ## Development
 
 ```
-node server.mjs            # dev server on :8899
-node tests/smoke.mjs       # smoke test: SVG rendering via TexSurge
+node server.mjs            # dev server on :8899 (or npm start)
+npm test                   # unit tests (node --test) + smoke test
 node tools/build-gregobase-meta.mjs   # regenerates the version index
 # node tools/build-gregobase-site.mjs dump.sql [txt.php]
 #   → search index + assets/gabc/*.json.gz shards (needs the SQL dump)
 ```
+
+Tests need Node 22 or later and no dependencies. CI runs them on every
+branch and pull request, and before each GitHub Pages deployment
+(`.github/workflows/tests.yml`, called by `pages.yml`).
+
+- **Golden files** (`tests/golden/`) freeze the current output of the
+  cleaner. After an intended change, regenerate them with
+  `GABC_UPDATE_GOLDEN=1 npm test` (PowerShell:
+  `$env:GABC_UPDATE_GOLDEN=1; npm test`) and review `git diff tests/golden/`.
+- **Desktop comparison**: the body produced by the web cleaner must
+  match the desktop references (`tests/fixtures/desktop-golden/`, copied
+  from gabc-tools). `\*` (desktop) and `*` (web) are treated as equal.
+- **Known bugs** (`tests/known-bugs.test.mjs`) describe the expected
+  behaviour and pass while the bug exists. When a fix makes one fail
+  with "bug … corrigé", turn `knownBug()` into `test()`.
+- The GregoBase build fails if the dump yields fewer than
+  `GREGOBASE_MIN_CHANTS` chants (15000 by default) or if more than 5 %
+  of them have no `.gabc`.
 
 Versioned assets (`?v=N`) must be bumped on every change to
 `site/assets/js/*.js`, `site/assets/css/*.css` and

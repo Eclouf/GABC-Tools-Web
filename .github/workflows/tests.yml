@@ -1,0 +1,28 @@
+name: Tests
+
+# Tests Node (node --test) et test de fumée TexSurge.
+# Appelé par pages.yml avant chaque déploiement, et lancé seul sur les
+# autres branches et les pull requests.
+on:
+  workflow_call:
+  pull_request:
+  push:
+    branches-ignore: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Tests
+        run: npm test

@@ -79,14 +79,12 @@ assert.match(svg, /<svg[\s>]/, 'le rendu ne produit pas de <svg>');
 assert.match(svg, /chantLine|Notations/, 'SVG sans contenu de portée');
 
 // ---------- 4. Entrée invalide : pas de crash, SVG ou rejet propre ----
-let garbageOk = true;
 try {
   await render('ceci n\'est pas du gabc');
 } catch (e) {
   // Un rejet propre est acceptable ; une exception non gérée ne l'est pas.
   assert.ok(e instanceof Error);
 }
-void garbageOk;
 
 console.log('smoke OK — TexSurge rend', svg.length, 'caractères SVG');
 process.exit(0);

@@ -261,6 +261,9 @@
   window.GABCGregobase = {
     ensureIndex: ensureIndex,
     search: search,
-    loadGabc: loadGabc
+    loadGabc: loadGabc,
+    // Fonctions internes exposees pour tests/ (non utilisees par le site).
+    _internals: { parseCsv: parseCsv, normalize: normalize,
+                  SHARD_SIZE: SHARD_SIZE }
   };
 })();

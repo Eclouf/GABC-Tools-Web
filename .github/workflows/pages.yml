@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  contents: read
   pages: write
   id-token: write
 
@@ -14,7 +15,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  test:
+    uses: ./.github/workflows/tests.yml
+
   deploy:
+    needs: test
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -25,6 +30,11 @@ jobs:
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
 
       # Données GregoBase statiques : index de recherche + un .gabc par
       # chant, générés depuis le dump officiel (CC0) — indispensable
@@ -38,6 +48,7 @@ jobs:
           curl -fsSL -o tools/.cache/txt.php \
             https://raw.githubusercontent.com/gregorio-project/GregoBase/master/include/txt.php
 
+      # Echoue si le dump est vide ou tronque (garde-fou du script).
       - name: Build GregoBase site data
         run: node tools/build-gregobase-site.mjs tools/.cache/gregobase_online.sql tools/.cache/txt.php
 

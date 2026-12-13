@@ -1497,6 +1497,8 @@
     exportScoreJpeg: exportScoreJpeg,
     makeContext: makeContext,
     setWidthMode: setWidthMode,
-    widthMode: widthMode
+    widthMode: widthMode,
+    // Fonctions internes exposees pour tests/ (non utilisees par le site).
+    _internals: { pageTiles: pageTiles, cssColor: cssColor, ptToPx: ptToPx }
   };
 })();

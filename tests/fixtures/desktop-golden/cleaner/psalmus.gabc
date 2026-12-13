@@ -1,0 +1,21 @@
+name: Psalmus probationis;
+date: ;
+
+book: Fixture de test gabc-tools;
+language: Latin;
+
+office-part: Psalmus;
+annotation:;
+annotation:8. G;
+mode:8;
+mode-differentia:G;
+commentary: ;
+
+%%
+(c4)
+
+ <sp>1.</sp> Di(g)xit(g) Dó(g)mi(g)nus(h) Dó(j)mi(j)no(j) me(j)o:(ih..)<clear>*(:)
+ Se(j)de(j) a(j) dex(j)tris(j) me(i)is.(h.) (::)
+<sp>2.</sp>
+Do(g)nec(h) po(j)nam(j) in(j)i(j)mí(j)cos(ih..) tu(j)os(j.)<clear>*(:)
+ sca(j)bél(j)lum(i) pe(h)dum(g) tu(h)ó(j)rum.(h.) (::)
