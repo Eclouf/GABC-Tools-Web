@@ -217,6 +217,18 @@ Chaque lot fait l'objet d'un commit, ou d'une PR, et se teste séparément. L'or
 
 ### Lot 4 : export et rendu, environ 3 j
 
+> **Fait le 13/12/2026** (branche `lot0-tests`). `npm test` lance 90 tests et le test de fumée.
+> - 4.1 : l'export rend le texte courant hors écran (`exportScore`), même quand l'aperçu est fermé. Chaque hôte a sa propre séquence de rendu : un export n'annule plus l'aperçu, et l'aperçu n'annule plus un export.
+> - 4.2 : les formats de page sont composés à la largeur utile (698 px en A4 portrait), ou à la largeur du JSON si elle est plus petite en mode « Fixe ». Les pages sont coupées au milieu de l'espace entre deux systèmes (`pageSlices`) et le score est calé en haut de la page. **À reporter au bureau** (section 4).
+> - 4.3 : les polices Google utilisées (sous-ensembles latin et latin-ext) sont intégrées en data URI dans le SVG avant la conversion en PNG/JPEG. Hors ligne, l'export continue avec la police de repli.
+> - 4.4 : l'image est réduite automatiquement au-delà de 32 767 px de côté ou de 16,7 Mpx de surface, et le message de fin le signale.
+> - 4.5 : le nom des fichiers vient de `name:`, sinon du nom du fichier, plus `-p1`, `-p2`… pour plusieurs pages.
+> - Vérifié dans Edge headless, aperçu fermé, sur un Exsultet répété 8 fois, sans erreur JavaScript :
+>   - le SVG et le PNG en A4 donnent 2 pages chacun, coupées entre deux portées ;
+>   - les paroles sont bien en EB Garamond dans le PNG ;
+>   - le PNG et le JPEG en « Score seul » donnent chacun un fichier ;
+>   - l'aperçu fonctionne toujours après l'export.
+
 | # | Tâche | Où | Cert. | Taille |
 |---|---|---|---|---|
 | 4.1 | **L'export doit porter sur le texte courant** : rendu hors écran à partir de `cm.getValue()`. Aujourd'hui, l'export reprend le SVG affiché, qui peut être celui du fichier précédent si l'aperçu est fermé ou pendant les 400 ms d'attente | [editor.js:186](site/assets/js/editor.js#L186), `doExport` | C | M |
@@ -265,7 +277,7 @@ Chaque lot fait l'objet d'un commit, ou d'une PR, et se teste séparément. L'or
 
 L'audit web a trouvé des défauts qui existent aussi dans `gabc-tools` :
 - les sauts de ligne après `(;)` décidés d'après la première occurrence (2.14). Corrigé côté web. Au bureau, `kyriale.gabc` garde en plus une ligne vide après le dernier `(::)` ;
-- la pagination d'export qui coupe une portée (4.2) ;
+- la pagination d'export qui coupe une portée (4.2). Corrigé côté web : composition à la largeur utile, puis coupure entre deux systèmes (`pageSlices` dans `preview.js`) ;
 - les décisions D2 (`\*`) et D3 (ligatures), à appliquer pareil des deux côtés ;
 - `tools/build-gregobase-meta.mjs`, qui n'existe que côté web.
 

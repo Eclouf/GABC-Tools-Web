@@ -2339,32 +2339,40 @@
     writeUi('gabc-export-format', this.value);
   });
 
-  function currentStem() {
-    var text = cm.getValue();
-    return (Prev && (function () {
-      var m = /name\s*:\s*([^;\n]+)/.exec(text);
-      return m ? m[1].trim() : '';
-    })()) || state.fileName || 'partition';
+  // Nom des fichiers exportes : « name: » de l'en-tete, sinon le nom
+  // du fichier sans extension.
+  function exportStem(src) {
+    var base = (state.fileName || '').replace(/\.(gabc|tex)$/i, '');
+    return Prev.stemFrom(src, base || 'partition');
   }
 
+  var exportBusy = false;
+
+  // L'export rend le texte courant hors ecran : il ne depend ni de
+  // l'apercu (ferme, ou en retard de 400 ms sur la frappe) ni de sa
+  // largeur pour les formats de page.
   function doExport(kind) {
+    if (exportBusy) return;
     var fmt = exportFormat.value;
     var src = cm.getValue();
-    var stem = currentStem();
-    var p;
-    if (kind === 'svg') {
-      p = Prev.exportScoreSvg(fmt, src, chantHost);
-    } else if (kind === 'png') {
-      p = Prev.exportScorePng(fmt, src, 2);
-    } else {
-      p = Prev.exportScoreJpeg(fmt, src, 2, 0.92);
-    }
-    p.then(function (n) {
-      setStatus('Export « ' + kind.toUpperCase() + ' » (' +
-                Prev.PAGE_FORMATS[fmt].label + ')' +
-                (n > 1 ? ' — ' + n + ' pages' : '') + ' terminé.', 'ok');
+    var label = kind === 'jpg' ? 'JPEG' : kind.toUpperCase();
+    exportBusy = true;
+    ['btn-exp-svg', 'btn-exp-png', 'btn-exp-jpg'].forEach(function (id) { $(id).disabled = true; });
+    setStatus('Export ' + label + ' en cours…');
+    Prev.exportScore(kind, fmt, src, effectiveParams(), {
+      stem: exportStem(src),
+      liveWidth: previewOpen ? chantHost.clientWidth : 0,
+      scale: 2,
+      quality: 0.92
+    }).then(function (r) {
+      setStatus('Export ' + label + ' (' + Prev.PAGE_FORMATS[fmt].label + ')' +
+                (r.pages > 1 ? ' : ' + r.pages + ' pages' : '') + ' terminé' +
+                (r.reduced ? ', image réduite (taille maximale du navigateur)' : '') + '.', 'ok');
     }).catch(function (e) {
       setStatus('Export impossible : ' + e.message, 'error');
+    }).then(function () {
+      exportBusy = false;
+      ['btn-exp-svg', 'btn-exp-png', 'btn-exp-jpg'].forEach(function (id) { $(id).disabled = false; });
     });
   }
 
