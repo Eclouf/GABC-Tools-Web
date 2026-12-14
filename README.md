@@ -55,16 +55,17 @@ desktop; HTML/JS on the web).
 │   ├── editor.html             # web source editor
 │   ├── aide.html               # symbol reference
 │   ├── faq.html                # FAQ
+│   ├── 404.html                # « page not found » (GitHub Pages and server.mjs)
 │   └── assets/
 │       ├── css/                # style.css + gabc-themes.css
 │       ├── js/                 # editor modules
 │       ├── data/
-│       │   ├── gregobase-meta.json   # id → version/mode index (~21k scores)
+│       │   ├── gregobase-meta.json   # id → version/mode, versioned; only for the
+│       │   │                         #   local csv.php fallback (the index has them)
 │       │   └── gregobase-index.json  # search index (generated, gitignored)
-│       ├── gabc/               # ~200-score .json.gz shards (generated, ~5 MB)
+│       ├── gabc/               # ~200-score .json.gz shards (generated, ~5.2 MB)
 │       ├── vendor/             # texsurge.min.js + codemirror/
-│       ├── img/                # logos
-│       └── screenshots/        # desktop version screenshots
+│       └── img/                # logos, icons, editor screenshot
 ├── server.mjs                  # local server + GregoBase proxy
 ├── .gitignore
 ├── docs/                       # technical documentation
@@ -90,9 +91,12 @@ desktop; HTML/JS on the web).
 
 ## Modules (`site/assets/js/`)
 
-- `preview.js` — `renderGabc`, `applyParams`, SVG/PNG/JPEG export with
-  multi-page pagination (`pageTiles`, `buildPagedPageSvg`,
-  `rasterizePaged`).
+- `preview.js` — `renderGabc`, `applyParams`, SVG/PNG/JPEG export
+  (`exportScore`): A4/Letter pages composed at the page width and cut
+  between systems (`pageSlices`), score alone (`buildPageSvg`), canvas
+  size limits (`canvasFit`), web fonts embedded for PNG/JPEG.
+- `gabc-mode.js` — CodeMirror modes for GABC and TeX (no regex
+  lookbehind, for Safari before 16.4).
 - `editor.js` — orchestration: files, preview, parameters, JSON save,
   GregoBase search, palette, export.
 - `gregobase.js` — GregoBase search: first the static index
@@ -102,8 +106,8 @@ desktop; HTML/JS on the web).
   static shard `assets/gabc/%04d.json.gz` (gzip, ~200 scores per file —
   decompressed via `DecompressionStream`, or a built-in JS inflate on browsers without it; content identical to
   `download.php?id=N&format=gabc&elem=1`), or via the proxy.
-- `gabc-mode.js` — GABC/TeX syntax highlighting.
-- `palette-data.js` — `PALETTE_SECTIONS` and canvas icons.
+- `palette-data.js` — `PALETTE_SECTIONS`, canvas icons and `iconJob`
+  (icon rules shared by the palette, the help window and `aide.html`).
 - `params-data.js` — `default_param` schema, `PREVIEW_PARAMS`,
   `PARAM_SECTIONS`.
 - `cleaner.js` — JS port of `core/cleaner.py` (`CleanGABC`). The
@@ -134,7 +138,7 @@ context (`ChantContext`) before pagination.
   later saves overwrite the same file.
 - **GregoBase** — works everywhere: on GitHub Pages, the generated
   static data (`gregobase-index.json` + ~106 `assets/gabc/*.json.gz`
-  shards, ~5 MB) is served directly; locally, `server.mjs` can also
+  shards, ~5.2 MB) is served directly; locally, `server.mjs` can also
   proxy `gregobase.selapa.net` (GregoBase sends no CORS headers). The
   JS tries static first, then the proxy as a fallback — search works
   with or without a server, and with or without generated files.
@@ -162,7 +166,7 @@ node tools/build-gregobase-site.mjs <gregobase_online.sql> [txt.php]
 
 It writes `site/assets/data/gregobase-index.json` (id, incipit,
 usage, version, mode) and `site/assets/gabc/%04d.json.gz`:
-~106 gzip shards of 200 scores each (~5 MB instead of ~57 MB as
+~106 gzip shards of 200 scores each (~5.2 MB instead of ~57 MB as
 individual files), each containing `{id: .gabc text}` — output
 identical to `download.php?…&elem=1`. These files are
 **gitignored** — the Pages workflow generates them at every deploy,
@@ -180,7 +184,10 @@ regenerating the data and for endpoints not covered by the dump
 (`chant`, `tag`, `source`…). The proxy is restricted to a whitelist
 of endpoints (`csv`, `download`, `chant`, `incipit`, `usage`, `tag`,
 `source`, `updates.php`) and the server blocks path traversal
-(`..`, symlinks) with `403`.
+(`..`, symlinks) with `403`. It listens on `127.0.0.1` (environment
+variable `HOST` to change it), stops waiting for GregoBase after 20 s,
+rewrites GregoBase redirects (`Location`) to the proxy, and answers
+unknown paths with `site/404.html`.
 
 Without this server, everything still works (static files); without
 the generated files either, via the proxy.
@@ -242,10 +249,19 @@ it (`npm run build`), copy `dist/texsurge.min.js` to
 
 ## Security
 
-Audit performed: no secrets in the repository; GABC lyrics are
-escaped in the SVG; no `eval`/`innerHTML` on user data; the local
-server is HTTP localhost only (HTTPS is provided by GitHub Pages in
-production).
+- No secrets in the repository, no `eval`.
+- `innerHTML` is only given fixed strings, the SVG built by TexSurge
+  (lyrics and annotations are escaped when the SVG is generated) and
+  the font list (escaped first). Text from files, GregoBase, `Typo.json`
+  or header templates is inserted with `textContent` and DOM nodes.
+- Your data stays in the browser: files are read and written locally;
+  drafts, header templates and display preferences are kept in
+  `localStorage`.
+- The local server listens on `127.0.0.1` only (set `HOST=0.0.0.0` to
+  test from another device on purpose). Its GregoBase proxy sends no
+  CORS header (the editor is same-origin), only relays whitelisted
+  read-only pages, and gives up after 20 s. In production, GitHub Pages
+  serves the static site over HTTPS; there is no proxy.
 
 ## Deployment (GitHub Pages)
 
@@ -262,7 +278,7 @@ folder **at the domain root** on every push to `main`:
 
 **GregoBase search therefore also works on GitHub Pages** — no
 backend required: the ~21,000 scores are served as static files.
-These files are gitignored (~5 MB compressed): the repository stays
+These files are gitignored (~5.2 MB compressed): the repository stays
 light and the dump is always the most recent version.
 
 ## Documentation

@@ -1299,36 +1299,14 @@
   var palJobs = {};      // key -> {s, k}
   var palStatic = {};    // key -> dataURL ou 'text'
 
+  // Regles d'icone communes (palette-data.js : Pal.iconJob).
   function iconJobFor(sectionTitle, entry) {
-    var iconText = entry[0], snippet = entry[1], mode = entry[3];
-    if (mode === 'note' || mode === 'complex') {
-      var k = null;
-      if (sectionTitle === 'Clefs') k = 'clef';
-      else if (sectionTitle === 'Altérations & accents' &&
-               iconText.indexOf('gr') === 0 &&
-               /^\d+$/.test(iconText.slice(2))) {
-        k = parseInt(iconText.slice(2), 10) >= 6 ? 'accent2' : 'accent';
-      } else if (sectionTitle === 'Altérations & accents' &&
-                 iconText.length > 1 &&
-                 'xy#X'.indexOf(iconText[1]) >= 0 &&
-                 !iconText.endsWith('?')) {
-        k = 'alter';
-      } else {
-        k = true;
-      }
-      return { s: '(' + iconText + ')', k: k };
+    var job = Pal.iconJob(sectionTitle, entry);
+    if (job.s) return { s: job.s, k: job.k };
+    if (job.staticKind === 'dots1' || job.staticKind === 'dots2') {
+      return { staticDots: job.staticKind === 'dots1' ? 1 : 2 };
     }
-    if (sectionTitle === 'Rythme' && (iconText === 'g.' || iconText === 'g..')) {
-      return { staticDots: iconText === 'g.' ? 1 : 2 };
-    }
-    if ((mode === 'raw' || mode === 'upper') && iconText !== snippet) {
-      return { s: '(' + iconText + ')', k: true };
-    }
-    if (sectionTitle === 'Barres') {
-      // Barres : icone dediee (traits de hauteurs variables), comme
-      // _bar_icon cote bureau — TexSurge ne les isole pas proprement.
-      return { staticBar: iconText };
-    }
+    if (job.staticKind) return { staticBar: job.staticKind.slice(4) };
     return null;
   }
 
@@ -1552,39 +1530,11 @@
 
   /* ================= Aide symboles ================= */
 
+  // Rendu et code affiche d'une entree (palette-data.js : Pal.iconJob).
   function helpJobFor(si, ei, entry, sectionTitle) {
-    // Reprend _help_content de source_editor.py : determine le rendu
-    // icone (TexSurge / statique / texte) et le code affiche.
-    var iconText = entry[0], snippet = entry[1], mode = entry[3];
-    var code = mode === 'complex' ? iconText : snippet.replace('¦', '');
-    var s = null, k = null, staticKind = null;
-
-    if (mode === 'note' || mode === 'complex') {
-      s = '(' + iconText + ')';
-      if (sectionTitle === 'Clefs') k = 'clef';
-      else if (sectionTitle === 'Altérations & accents' &&
-               iconText.indexOf('gr') === 0 &&
-               /^\d+$/.test(iconText.slice(2))) {
-        k = parseInt(iconText.slice(2), 10) >= 6 ? 'accent2' : 'accent';
-      } else if (sectionTitle === 'Altérations & accents' &&
-                 iconText.length > 1 &&
-                 'xy#X'.indexOf(iconText[1]) >= 0 &&
-                 !iconText.endsWith('?')) {
-        k = 'alter';
-      } else {
-        k = true;
-      }
-    } else if (sectionTitle === 'Rythme' &&
-               (iconText === 'g.' || iconText === 'g..')) {
-      staticKind = 'dots' + (iconText === 'g.' ? '1' : '2');
-    } else if ((mode === 'raw' || mode === 'upper') && iconText !== snippet) {
-      s = '(' + iconText + ')';
-      k = true;
-    } else if (sectionTitle === 'Barres') {
-      staticKind = 'bar:' + iconText;
-    }
-    return { key: si + 'x' + ei, code: code, name: entry[2], s: s, k: k,
-             staticKind: staticKind };
+    var job = Pal.iconJob(sectionTitle, entry);
+    job.key = si + 'x' + ei;
+    return job;
   }
 
   function openHelp() {

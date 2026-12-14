@@ -18,6 +18,11 @@ import { fileURLToPath } from 'node:url';
 // Racine web = site/ ; la racine du depot ne contient que l'outillage.
 const root = resolve(fileURLToPath(new URL('./site/', import.meta.url)));
 const port = Number(process.argv[2] || process.env.PORT || 8899);
+// Ecoute sur la machine seulement : le serveur (et son proxy) n'est
+// pas expose au reseau local. HOST=0.0.0.0 pour tester depuis un
+// telephone, en connaissance de cause.
+const host = process.env.HOST || '127.0.0.1';
+const UPSTREAM_TIMEOUT_MS = 20000;
 const GB_HOST = 'gregobase.selapa.net';
 // Le proxy ne relaie que les pages de consultation utilises par
 // l'editeur — pas wp-login.php, ni les scripts d'admin.
@@ -52,8 +57,19 @@ function send(res, code, body, type) {
   res.end(body);
 }
 
+// Redirection de GregoBase : une URL du site devient l'URL du proxy,
+// pour que le navigateur reste sur le serveur local.
+export function proxyLocation(location) {
+  if (!location) return '';
+  try {
+    const u = new URL(location, 'https://' + GB_HOST + '/');
+    if (u.hostname === GB_HOST) return '/api/gregobase' + u.pathname + u.search;
+  } catch (e) { /* valeur illisible : relayee telle quelle */ }
+  return location;
+}
+
 function proxyGregobase(req, res, pathname) {
-  const cleanPath = normalize(pathname).replace(/^([/\\])+/, '/');
+  const cleanPath = normalize(pathname).replace(/\\/g, '/').replace(/^\/+/, '/');
   if (!GB_ALLOWED.test(cleanPath)) {
     return send(res, 403, 'Chemin GregoBase non autorise');
   }
@@ -62,17 +78,29 @@ function proxyGregobase(req, res, pathname) {
   const proxyReq = https.request(target, { method: 'GET',
     headers: { 'User-Agent': 'gabc-tools-local/1.0', 'Accept': '*/*' } },
     (up) => {
-      res.writeHead(up.statusCode || 502, {
+      // Pas d'Access-Control-Allow-Origin : l'editeur est servi par ce
+      // meme serveur (meme origine), aucune autre page n'a a lire le proxy.
+      const headers = {
         'Content-Type': up.headers['content-type'] || 'application/octet-stream',
-        'Content-Disposition': up.headers['content-disposition'] || '',
-        'Access-Control-Allow-Origin': '*',
         'Cache-Control': 'no-cache',
         'X-Content-Type-Options': 'nosniff'
-      });
+      };
+      if (up.headers['content-disposition']) {
+        headers['Content-Disposition'] = up.headers['content-disposition'];
+      }
+      const location = proxyLocation(up.headers.location);
+      if (location) headers.Location = location;
+      res.writeHead(up.statusCode || 502, headers);
       up.pipe(res);
     });
+  // GregoBase qui ne repond pas : erreur au bout de 20 s, pas d'attente
+  // sans fin.
+  proxyReq.setTimeout(UPSTREAM_TIMEOUT_MS, () => {
+    proxyReq.destroy(new Error('délai dépassé (' + UPSTREAM_TIMEOUT_MS / 1000 + ' s)'));
+  });
   proxyReq.on('error', (e) => {
-    send(res, 502, 'Proxy GregoBase impossible : ' + e.message);
+    if (res.headersSent) res.destroy();
+    else send(res, 504, 'Proxy GregoBase impossible : ' + e.message);
   });
   proxyReq.end();
 }
@@ -98,6 +126,11 @@ const server = http.createServer(async (req, res) => {
   }
   if (urlPath.endsWith('/') || urlPath === '/') file = join(file, 'index.html');
   if (!existsSync(file) || !statSync(file).isFile()) {
+    // Meme page 404 que GitHub Pages.
+    const page = join(root, '404.html');
+    if (existsSync(page)) {
+      return send(res, 404, await readFile(page), MIME['.html']);
+    }
     return send(res, 404, '404 — ' + urlPath);
   }
   // Un lien symbolique dans root pourrait pointer dehors : verifier
@@ -123,7 +156,14 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(port, () => {
-  console.log('gabc-tools → http://localhost:' + port +
-    '  (proxy GregoBase : /api/gregobase/…)');
-});
+// Demarre seulement si le fichier est lance (node server.mjs), pas
+// quand un test l'importe.
+const samePath = (a, b) => process.platform === 'win32'
+  ? a.toLowerCase() === b.toLowerCase() : a === b;
+if (process.argv[1] && samePath(resolve(process.argv[1]), fileURLToPath(import.meta.url))) {
+  server.listen(port, host, () => {
+    const shown = host === '127.0.0.1' ? 'localhost' : host;
+    console.log('gabc-tools → http://' + shown + ':' + port +
+      '  (proxy GregoBase : /api/gregobase/…)');
+  });
+}

@@ -6,6 +6,17 @@
 <title>Référence GABC — gabc-tools</title>
 <meta name="description" content="Référence des symboles GABC : neumes, clefs, barres, annotations — avec rendus TexSurge et liens vers la documentation officielle.">
 <link rel="icon" type="image/svg+xml" href="assets/img/logo.svg">
+<link rel="icon" type="image/png" sizes="256x256" href="assets/img/logo-256.png">
+<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+<meta name="theme-color" content="#1e1f24">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="gabc-tools">
+<meta property="og:title" content="Référence GABC — gabc-tools">
+<meta property="og:description" content="Référence des symboles GABC : neumes, clefs, barres, annotations — avec rendus TexSurge et liens vers la documentation officielle.">
+<meta property="og:url" content="https://eclouf.github.io/GABC-Tools-Web/aide.html">
+<meta property="og:image" content="https://eclouf.github.io/GABC-Tools-Web/assets/img/editeur.png">
+<meta property="og:locale" content="fr_FR">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="assets/css/style.css?v=24">
 <style>
   .help-page { max-width: 1100px; }
@@ -185,12 +196,13 @@
 </footer>
 
 <script src="assets/vendor/texsurge.min.js?v=24"></script>
-<script src="assets/js/preview.js?v=27"></script>
-<script src="assets/js/palette-data.js?v=18"></script>
+<script src="assets/js/preview.js?v=28"></script>
+<script src="assets/js/palette-data.js?v=19"></script>
 <script>
-/* Construit les tableaux de symboles — meme logique que la fenetre
- * d'aide de l'editeur (helpJobFor dans assets/js/editor.js), avec
- * navigation par section et filtre de recherche. */
+/* Construit les tableaux de symboles — memes regles d'icone que la
+ * palette et la fenetre d'aide de l'editeur (GABCPalette.iconJob dans
+ * assets/js/palette-data.js), avec navigation par section et filtre
+ * de recherche. */
 (function () {
   var Pal = window.GABCPalette, Prev = window.GABCPreview;
   var host = document.getElementById('help-sections');
@@ -202,37 +214,6 @@
 
   var sections = [];
   var total = 0;
-
-  function helpJobFor(entry, sectionTitle) {
-    var iconText = entry[0], snippet = entry[1], mode = entry[3];
-    var code = mode === 'complex' ? iconText : snippet.replace('¦', '');
-    var s = null, k = null, staticKind = null;
-    if (mode === 'note' || mode === 'complex') {
-      s = '(' + iconText + ')';
-      if (sectionTitle === 'Clefs') k = 'clef';
-      else if (sectionTitle === 'Altérations & accents' &&
-               iconText.indexOf('gr') === 0 &&
-               /^\d+$/.test(iconText.slice(2))) {
-        k = parseInt(iconText.slice(2), 10) >= 6 ? 'accent2' : 'accent';
-      } else if (sectionTitle === 'Altérations & accents' &&
-                 iconText.length > 1 &&
-                 'xy#X'.indexOf(iconText[1]) >= 0 &&
-                 !iconText.endsWith('?')) {
-        k = 'alter';
-      } else {
-        k = true;
-      }
-    } else if (sectionTitle === 'Rythme' &&
-               (iconText === 'g.' || iconText === 'g..')) {
-      staticKind = 'dots' + (iconText === 'g.' ? '1' : '2');
-    } else if ((mode === 'raw' || mode === 'upper') && iconText !== snippet) {
-      s = '(' + iconText + ')';
-      k = true;
-    } else if (sectionTitle === 'Barres') {
-      staticKind = 'bar:' + iconText;
-    }
-    return { code: code, name: entry[2], s: s, k: k, staticKind: staticKind };
-  }
 
   function slug(t) {
     return t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
@@ -258,7 +239,7 @@
 
     entries.forEach(function (entry) {
       total++;
-      var info = helpJobFor(entry, title);
+      var info = Pal.iconJob(title, entry);
       var item = document.createElement('div');
       item.className = 'help-item';
       item.setAttribute('data-search',

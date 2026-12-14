@@ -1244,65 +1244,30 @@
     return { x: 0, y: 0, w: w, h: h };
   }
 
-  // Produit un document SVG autonome : page de fond blanc (ou
-  // transparente si bg=null) avec le score centre et mis a l'echelle.
-  function buildPageSvg(svgEl, fmtKey, bg) {
-    var fmt = PAGE_FORMATS[fmtKey] || PAGE_FORMATS.auto;
+  // Document SVG autonome du score seul (format « auto ») a sa taille
+  // naturelle, sur fond `bg` (transparent si bg=null). Les formats de
+  // page passent par buildPagedSvgs.
+  function buildPageSvg(svgEl, bg) {
     var box = scoreBox(svgEl);
-    var margin = 48;
-
-    if (!fmt.w) {
-      // Taille auto : score seul, eventuellement sur fond blanc.
-      var vb = box.x + ' ' + box.y + ' ' + box.w + ' ' + box.h;
-      var attrs = 'viewBox="' + vb + '" width="' + Math.round(box.w) +
-        '" height="' + Math.round(box.h) + '"';
-      var inner = new XMLSerializer().serializeToString(svgEl);
-      // Retire les dimensions imposees par TexSurge pour laisser le
-      // viewBox faire foi : sur la balise <svg> racine SEULEMENT. Les
-      // <rect> (portee, barres, episemes) gardent width/height et les
-      // <tspan> leur style (petites capitales, couleurs).
-      inner = inner.replace(/^<svg\b(?:[^>"']|"[^"]*"|'[^']*')*>/,
-        function (tag) {
-          return tag.replace(/\s(width|height|style)="[^"]*"/g, '');
-        });
-      var bgRect = bg
-        ? '<rect x="' + box.x + '" y="' + box.y + '" width="' + box.w +
-          '" height="' + box.h + '" fill="' + bg + '"/>'
-        : '';
-      return '<?xml version="1.0" encoding="UTF-8"?>\n' +
-        '<svg xmlns="' + SVG_NS + '" ' + attrs + '>' + bgRect + inner +
-        '</svg>';
-    }
-
-    // Format de page fixe : le score est scale pour tenir dans la
-    // zone utile (page moins marges) puis centre via x/y du <svg>
-    // niche (viewBox conserve le repere d'origine du score).
-    var pw = fmt.w, ph = fmt.h;
-    var scale = Math.min(
-      (pw - 2 * margin) / box.w,
-      (ph - 2 * margin) / box.h
-    );
-    var dw = box.w * scale, dh = box.h * scale;
-    var nx = (pw - dw) / 2;
-    var ny = (ph - dh) / 2;
-
-    var clone = svgEl.cloneNode(true);
-    clone.removeAttribute('width');
-    clone.removeAttribute('height');
-    clone.removeAttribute('style');
-    clone.setAttribute('x', String(nx));
-    clone.setAttribute('y', String(ny));
-    clone.setAttribute('width', String(dw));
-    clone.setAttribute('height', String(dh));
-    clone.setAttribute('viewBox',
-      box.x + ' ' + box.y + ' ' + box.w + ' ' + box.h);
-    clone.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-
+    var vb = box.x + ' ' + box.y + ' ' + box.w + ' ' + box.h;
+    var attrs = 'viewBox="' + vb + '" width="' + Math.round(box.w) +
+      '" height="' + Math.round(box.h) + '"';
+    var inner = new XMLSerializer().serializeToString(svgEl);
+    // Retire les dimensions imposees par TexSurge pour laisser le
+    // viewBox faire foi : sur la balise <svg> racine SEULEMENT. Les
+    // <rect> (portee, barres, episemes) gardent width/height et les
+    // <tspan> leur style (petites capitales, couleurs).
+    inner = inner.replace(/^<svg\b(?:[^>"']|"[^"]*"|'[^']*')*>/,
+      function (tag) {
+        return tag.replace(/\s(width|height|style)="[^"]*"/g, '');
+      });
+    var bgRect = bg
+      ? '<rect x="' + box.x + '" y="' + box.y + '" width="' + box.w +
+        '" height="' + box.h + '" fill="' + bg + '"/>'
+      : '';
     return '<?xml version="1.0" encoding="UTF-8"?>\n' +
-      '<svg xmlns="' + SVG_NS + '" width="' + pw + '" height="' + ph +
-      '" viewBox="0 0 ' + pw + ' ' + ph + '">' +
-      (bg ? '<rect width="' + pw + '" height="' + ph + '" fill="' + bg + '"/>' : '') +
-      new XMLSerializer().serializeToString(clone) + '</svg>';
+      '<svg xmlns="' + SVG_NS + '" ' + attrs + '>' + bgRect + inner +
+      '</svg>';
   }
 
   // Formats fixes : pagination a taille reelle. Le score n'est jamais
@@ -1629,7 +1594,7 @@
     return renderOffscreen(src, params, width).then(function (r) {
       var bg = '#ffffff';
       var pages = buildPagedSvgs(r.svg, fmtKey, bg, r.lines) ||
-        [buildPageSvg(r.svg, 'auto', bg)];
+        [buildPageSvg(r.svg, bg)];
       if (kind === 'svg') {
         return downloadAll(pages.map(function (t) {
           return new Blob([t], { type: 'image/svg+xml;charset=utf-8' });

@@ -282,6 +282,14 @@ Chaque lot fait l'objet d'un commit, ou d'une PR, et se teste séparément. L'or
 
 ### Lot 7 : finitions, serveur, documentation, environ 1,5 j
 
+> **Fait le 14/12/2026** (branche `lot0-tests`), sauf 7.5. `npm test` lance 116 tests et le test de fumée.
+> - 7.1 : `server.mjs` écoute sur `127.0.0.1` (variable `HOST` pour changer), abandonne GregoBase après 20 s, réécrit les `Location` de GregoBase vers le proxy, n'envoie plus `Access-Control-Allow-Origin: *` et sert `404.html`.
+> - 7.2 : branche « format fixe » de `buildPageSvg` retirée (les formats de page passent par `buildPagedSvgs`). `rasterize`, `state.paramsLoaded` et `dirFilesJson` n'existaient déjà plus. Les trois copies des règles d'icône sont remplacées par `GABCPalette.iconJob`.
+> - 7.3 : lookbehind remplacé par un groupe capturé. Un test compare la coloration des barres à l'ancienne expression sur toutes les partitions d'exemple.
+> - 7.4 : `meta description` sur l'éditeur, Open Graph, `theme-color`, favicon PNG et `apple-touch-icon` (180 px, sans transparence) sur toutes les pages, page `404.html` (liens corrects à toute profondeur sur GitHub Pages).
+> - 7.5 : reporté (décision D6).
+> - 7.6 : README corrigé (sécurité, serveur, taille des shards, modules). Le dossier `screenshots/` inutilisé est supprimé. `gregobase-meta.json` reste versionné : il sert au repli `csv.php` du serveur local.
+
 | # | Tâche | Où | Taille |
 |---|---|---|---|
 | 7.1 | `server.mjs` : écouter sur `127.0.0.1` seulement (aujourd'hui toutes les interfaces, avec un proxy en `ACAO: *`), ajouter un délai d'expiration vers l'amont et relayer l'en-tête `Location` | [server.mjs](server.mjs) | S |

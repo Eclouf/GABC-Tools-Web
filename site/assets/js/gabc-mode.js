@@ -30,6 +30,19 @@
     }
   }
 
+  // Comme paint, mais ne colorie que le groupe 2 ; le groupe 1 (prefixe
+  // consomme a la place d'un lookbehind) reste tel quel. Apres un
+  // groupe 1 vide, on repart juste apres le groupe 2.
+  function paintGroup2(cells, regex, cls) {
+    regex.lastIndex = 0;
+    var m;
+    while ((m = regex.exec(cells.text)) !== null) {
+      var s = m.index + m[1].length;
+      for (var i = s; i < s + m[2].length; i++) cells.cls[i] = cls;
+      if (m[0].length === 0) regex.lastIndex++;
+    }
+  }
+
   function spansFromCells(cells) {
     var out = [];
     var i = 0;
@@ -63,9 +76,13 @@
   var lyricRe = new RegExp('[' + LETTERS + '0-9]+', 'g');
   var tagRe = /<\/?[a-zA-Z][a-zA-Z0-9-]*[^<>\n]*>/g;
   var specialRe = /\\['’`^]|\\\{|\\\}|\*/g;
+  // Barre en debut de ligne ou apres « ) » ou un blanc. Pas de
+  // lookbehind : Safari ne le connait qu'a partir de 16.4 et
+  // l'expression entiere y serait refusee. Le prefixe est capture
+  // (groupe 1) et n'est pas colorie (paintGroup2).
   var barreRe = new RegExp(
-    '(?:^|(?<=[)\\s]))' +
-    '(?:::|&&|;4|:4|,0|,1|,2|,3|,4|,5|,6|;;|;,|;_|,_|;|:|&|,)' +
+    '(^|[)\\s])' +
+    '(::|&&|;4|:4|,0|,1|,2|,3|,4|,5|,6|;;|;,|;_|,_|;|:|&|,)' +
     '(?=[\\s(' + LETTERS + ']|$)', 'g');
   var parenRe = /\([^()\n]*\)/g;
   var innerDigitRe = /\d+/g;
@@ -82,7 +99,7 @@
     paint(cells, lyricRe, 'tok-lyric');
     paint(cells, tagRe, 'tok-tag');
     paint(cells, specialRe, 'tok-special');
-    paint(cells, barreRe, 'tok-barre');
+    paintGroup2(cells, barreRe, 'tok-barre');
 
     // Groupes (...) : base 'paren', puis detail a l'interieur.
     parenRe.lastIndex = 0;

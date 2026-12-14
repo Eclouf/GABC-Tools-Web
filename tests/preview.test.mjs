@@ -48,7 +48,7 @@ test('export « Score seul » : seule la racine du SVG perd width/height/style (
     XMLSerializer: class { serializeToString(el) { return el.xml; } },
   });
   const svgEl = { xml: inner, viewBox: { baseVal: { x: 0, y: 0, width: 100, height: 50 } } };
-  const out = GP.buildPageSvg(svgEl, 'auto', null);
+  const out = GP.buildPageSvg(svgEl, null);
   assert.match(out, /<rect class="staffLine" x="0" y="0" width="100" height="1"\/>/,
     'lignes de portée sans dimensions');
   assert.match(out, /<tspan style="font-variant:small-caps">/, 'style des tspan perdu');

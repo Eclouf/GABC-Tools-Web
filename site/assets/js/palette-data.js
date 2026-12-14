@@ -278,8 +278,51 @@
     img.src = url;
   }
 
+  /* Rendu de l'icone d'une entree de la palette (port de
+   * neume_icon_job / _help_content de source_editor.py). Commun a la
+   * palette, a la fenetre d'aide de l'editeur et a aide.html.
+   * Renvoie {code, name, s, k, staticKind} :
+   *   s, k        : extrait GABC rendu par TexSurge, et son type de
+   *                 recadrage (true, 'clef', 'accent', 'accent2', 'alter') ;
+   *   staticKind  : 'dots1' / 'dots2' (points de mora), 'bar:<code>'
+   *                 (icone de barre dessinee), sinon null ;
+   *   code        : texte a afficher (le snippet sans le curseur ¦). */
+  function iconJob(sectionTitle, entry) {
+    var iconText = entry[0], snippet = entry[1], mode = entry[3];
+    var code = mode === 'complex' ? iconText : snippet.replace('¦', '');
+    var s = null, k = null, staticKind = null;
+    if (mode === 'note' || mode === 'complex') {
+      s = '(' + iconText + ')';
+      if (sectionTitle === 'Clefs') k = 'clef';
+      else if (sectionTitle === 'Altérations & accents' &&
+               iconText.indexOf('gr') === 0 &&
+               /^\d+$/.test(iconText.slice(2))) {
+        k = parseInt(iconText.slice(2), 10) >= 6 ? 'accent2' : 'accent';
+      } else if (sectionTitle === 'Altérations & accents' &&
+                 iconText.length > 1 &&
+                 'xy#X'.indexOf(iconText[1]) >= 0 &&
+                 !iconText.endsWith('?')) {
+        k = 'alter';
+      } else {
+        k = true;
+      }
+    } else if (sectionTitle === 'Rythme' &&
+               (iconText === 'g.' || iconText === 'g..')) {
+      staticKind = 'dots' + (iconText === 'g.' ? '1' : '2');
+    } else if ((mode === 'raw' || mode === 'upper') && iconText !== snippet) {
+      s = '(' + iconText + ')';
+      k = true;
+    } else if (sectionTitle === 'Barres') {
+      // Barres : icone dediee (traits de hauteurs variables), comme
+      // _bar_icon cote bureau — TexSurge ne les isole pas proprement.
+      staticKind = 'bar:' + iconText;
+    }
+    return { code: code, name: entry[2], s: s, k: k, staticKind: staticKind };
+  }
+
   window.GABCPalette = {
     PALETTE_SECTIONS: PALETTE_SECTIONS,
+    iconJob: iconJob,
     NOTE_LETTERS: NOTE_LETTERS,
     NOTE_INPUT_LETTERS: NOTE_INPUT_LETTERS,
     NEUME_CONNECTORS: NEUME_CONNECTORS,
