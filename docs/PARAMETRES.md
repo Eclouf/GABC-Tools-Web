@@ -33,7 +33,7 @@ Statuts :
 
 | Paramètre JSON | Rôle (TeX) | Équivalent TexSurge | Statut |
 |---|---|---|---|
-| `linecolor` | Couleur des lignes (bool ou nom) | `staffLineColor` + `neumeLineColor` + `dividerLineColor` | ✅ |
+| `linecolor` | Couleur des lignes (bool ou nom) | `staffLineColor` + `neumeLineColor` (les barres restent noires) | ✅ |
 | `divider-color` | Couleur des barres (nom/css) | `dividerLineColor` (ou `gregorio.changeStyle('dividers')`) | ✅ aperçu seul — pas d'équivalent TeX |
 | `chords-color` | Couleur des accords | `textStyles.al.color` (aboveLinesText) | ✅ |
 | `initial-color` | Couleur lettrine | `textStyles.dropCap.color` | ✅ |

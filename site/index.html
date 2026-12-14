@@ -17,7 +17,7 @@
 <meta property="og:image" content="https://eclouf.github.io/GABC-Tools-Web/assets/img/editeur.png">
 <meta property="og:locale" content="fr_FR">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="assets/css/style.css?v=24">
+<link rel="stylesheet" href="assets/css/style.css?v=25">
 </head>
 <body>
 
@@ -56,11 +56,11 @@
     </p>
     <ul class="does-list">
       <li><strong>Écrire et corriger</strong> un fichier .gabc ou .tex, avec coloration et palette de symboles.</li>
-      <li><strong>Voir le score en direct</strong> pendant la saisie, avec les réglages de votre <code>Typo.json</code>.</li>
+      <li><strong>Voir le score en direct</strong> pendant la saisie, avec vos réglages (importés d'un <code>Typo.json</code> si besoin).</li>
       <li><strong>Chercher une partition</strong> parmi les ~21 000 de GregoBase et l'ouvrir d'un clic.</li>
       <li><strong>Nettoyer l'en-tête</strong> (office-part, mode, annotations) comme la version bureau.</li>
       <li><strong>Exporter le score</strong> en SVG, PNG ou JPEG (taille automatique, A4 ou Letter).</li>
-      <li><strong>Parcourir un dossier</strong> de partitions et enregistrer directement dedans (Chrome, Edge).</li>
+      <li><strong>Enregistrer en place</strong> le fichier ouvert (Chrome, Edge) ou le télécharger.</li>
     </ul>
     <p class="does-not">
       <strong>Pas de PDF dans le navigateur.</strong> L'aperçu est un rendu
@@ -69,7 +69,7 @@
       <a href="#bureau">l'application de bureau</a>.
     </p>
     <figure class="screenshot">
-      <img src="assets/img/editeur.png" width="1280" height="800" loading="lazy"
+      <img src="assets/img/editeur.png?v=2" width="1280" height="800" loading="lazy"
            alt="L'éditeur en ligne : le code GABC à gauche, l'aperçu du score à droite.">
       <figcaption>L'éditeur : le code GABC et l'aperçu du score en direct.</figcaption>
     </figure>
@@ -87,8 +87,8 @@
           <tr><th scope="col">Navigateur</th><th scope="col">Fichiers</th><th scope="col">Polices installées</th></tr>
         </thead>
         <tbody>
-          <tr><td>Chrome, Edge (ordinateur)</td><td>Ouvrir un fichier ou un dossier, enregistrer en place</td><td>Détectées automatiquement</td></tr>
-          <tr><td>Firefox, Safari (ordinateur)</td><td>Ouvrir un fichier ou un dossier, enregistrer par téléchargement</td><td>Saisie du nom de la police</td></tr>
+          <tr><td>Chrome, Edge (ordinateur)</td><td>Ouvrir un fichier, enregistrer en place</td><td>Détectées automatiquement</td></tr>
+          <tr><td>Firefox, Safari (ordinateur)</td><td>Ouvrir un fichier, enregistrer par téléchargement</td><td>Saisie du nom de la police</td></tr>
           <tr><td>Téléphone, tablette</td><td>Ouvrir un fichier, enregistrer par téléchargement</td><td>Saisie du nom de la police</td></tr>
         </tbody>
       </table>
@@ -118,8 +118,8 @@
       </div>
       <div class="feature">
         <h3>Aperçu en direct</h3>
-        <p>Le score se re-rend ~400 ms après chaque frappe, avec les paramètres
-        de votre fichier <code>Typo.json</code> (polices, tailles, couleurs).</p>
+        <p>Le score se re-rend ~400 ms après chaque frappe, avec vos paramètres
+        (polices, tailles, couleurs), mémorisés dans le navigateur.</p>
       </div>
       <div class="feature">
         <h3>Polices système</h3>
@@ -138,13 +138,13 @@
       </div>
       <div class="feature">
         <h3>Paramètres JSON</h3>
-        <p>Le fichier <code>Typo.json</code> de paramètres (tailles, polices,
-        couleurs, espacement) est lu, modifiable et exportable.</p>
+        <p>Tous les paramètres (tailles, polices, couleurs, espacement) sont
+        modifiables ; un <code>Typo.json</code> s'importe et s'exporte.</p>
       </div>
       <div class="feature">
-        <h3>Navigation par dossier</h3>
-        <p>Ouvrez un dossier de partitions : les fichiers .gabc/.tex sont
-        listés et navigables, comme dans la version bureau.</p>
+        <h3>Modèles d'en-tête</h3>
+        <p>Le nettoyage remet l'en-tête en forme selon un modèle (automatique
+        selon l'office-part, ou choisi dans « En-tête… »).</p>
       </div>
     </div>
   </section>

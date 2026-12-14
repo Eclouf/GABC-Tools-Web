@@ -6,7 +6,7 @@
 
 A **100% in-browser** Gregorian chant score editor: write GABC, preview
 the score as SVG thanks to
-[TexSurge](https://github.com/msergent/TexSurge), tune the layout via a
+[TexSurge](https://github.com/Eclouf/TexSurge), tune the layout via a
 JSON parameters panel, and export to SVG, PNG or JPEG — including
 **real-size A4/Letter pages** for long scores.
 
@@ -26,8 +26,8 @@ desktop; HTML/JS on the web).
   part, mode, **source/edition**: Solesmes, Dominican, Cistercian…);
   pick one → the `.gabc` downloads and opens directly in the editor.
 - **JSON parameters (`Typo.json`)** — full panel generated from the
-  `params-data.js` schema (layout, colors, glyphs, lyrics…), read/write
-  in the working folder, including `lastline-justify`,
+  `params-data.js` schema (layout, colors, glyphs, lyrics…), kept in the
+  browser (localStorage), with import/export of a `Typo.json`, including `lastline-justify`,
   `divider-color`, etc. Some parameters are **preview only** (no
   GregorioTeX equivalent — see `docs/`).
 - **Export** — SVG, PNG or JPEG. `auto` format (natural size) or
@@ -111,7 +111,8 @@ desktop; HTML/JS on the web).
 - `params-data.js` — `default_param` schema, `PREVIEW_PARAMS`,
   `PARAM_SECTIONS`.
 - `cleaner.js` — JS port of `core/cleaner.py` (`CleanGABC`). The
-  æ/œ ligatures are optional (toolbar checkbox, off by default).
+  æ/œ ligatures are optional (Parameters panel, "Nettoyage" section,
+  off by default; a browser setting, not saved in `Typo.json`).
 - `gabc-header.js` — port of `core/gabc_header.py` and
   `core/header_templates.py`: header parsing (unknown fields kept),
   line-by-line edits, Classique template, rules (language,
@@ -131,11 +132,12 @@ client-side by TexSurge into SVG; parameters are applied to the render
 context (`ChantContext`) before pagination.
 
 - **Files** — opened via the File System Access API
-  (Chrome/Edge: whole folder, direct rewriting) or
+  (Chrome/Edge: direct rewriting of the opened file) or
   `<input type=file>`; otherwise saved via download.
-- **`Typo.json`** — read from the folder when the browser allows it;
-  otherwise `showSaveFilePicker` remembers the chosen location and
-  later saves overwrite the same file.
+- **Preview settings** — stored in the browser (`gabc-preview-params`);
+  the JSON… dialog imports a `Typo.json` (replacing them) or exports
+  one (`showSaveFilePicker` or download). No folder is read or written:
+  folder handling stays a desktop feature.
 - **GregoBase** — works everywhere: on GitHub Pages, the generated
   static data (`gregobase-index.json` + ~106 `assets/gabc/*.json.gz`
   shards, ~5.2 MB) is served directly; locally, `server.mjs` can also
@@ -150,8 +152,9 @@ context (`ChantContext`) before pagination.
   `gabc-header-templates`, previous value kept as
   `gabc-header-templates.bak`) in the desktop's `header-templates.json`
   format, version 1: a template exported from either side can be
-  imported into the other. Missing values are asked in one form; the
-  cleaner asks for the template once per opened folder. **Nouveau**
+  imported into the other. Missing values are asked in one form;
+  **Nettoyer** uses the template chosen in **En-tête…** (automatic by
+  default, from the office-part). **Nouveau**
   starts from the default template.
 
 ### GregoBase data (generation)
@@ -195,7 +198,7 @@ the generated files either, via the proxy.
 ## Browsers
 
 - **Recommended: Chrome / Edge** — full File System Access API
-  (folder, `showSaveFilePicker`, direct rewriting). Ctrl/Cmd+S saves,
+  (`showSaveFilePicker`, direct rewriting). Ctrl/Cmd+S saves,
   Ctrl/Cmd+O opens.
 - **Firefox / Safari** — "limited mode" (shown in the status bar):
   files are opened through `<input type=file>` and saved by download,
@@ -203,8 +206,7 @@ the generated files either, via the proxy.
   observed in Firefox (palette icons, canvas export).
 - **Phones and tablets** — below 900 px the editor shows one panel at
   a time (Code / Aperçu / Symboles tabs); below 600 px the secondary
-  actions move to the "⋯" menu. "Dossier…" is hidden where it cannot
-  work (iOS, Android).
+  actions move to the "⋯" menu.
 - After each asset update (`?v=N` in the HTML files), press
   **Ctrl+F5** to clear the cache.
 

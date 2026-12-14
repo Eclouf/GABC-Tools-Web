@@ -19,25 +19,20 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="assets/vendor/codemirror/codemirror.min.css?v=17">
 <link rel="stylesheet" href="assets/css/gabc-themes.css?v=17">
-<link rel="stylesheet" href="assets/css/style.css?v=24">
+<link rel="stylesheet" href="assets/css/style.css?v=25">
 </head>
 <body class="editor-page" data-view="code">
 
 <header class="site-header ed-header">
   <a class="brand" href="index.html" title="Accueil gabc-tools"><img src="assets/img/logo.svg" alt="" width="26" height="26"><span>gabc-tools</span></a>
   <h1 class="page-title">Éditeur<span class="page-sub"> · .gabc / .tex</span></h1>
+  <div class="spacer"></div>
   <nav class="site-nav" aria-label="Pages du site">
     <a href="editor.html" aria-current="page">Éditeur</a>
     <a href="aide.html">Référence GABC</a>
     <a href="faq.html">FAQ</a>
     <a href="https://github.com/Eclouf/GABC-Tools-Web" target="_blank" rel="noopener">GitHub</a>
   </nav>
-  <div class="spacer"></div>
-  <div class="ed-nav" role="group" aria-label="Fichiers du dossier">
-    <button class="btn small" id="nav-prev" title="Fichier précédent" aria-label="Fichier précédent">&lt;</button>
-    <select id="nav-files" title="Fichiers du dossier" aria-label="Fichiers du dossier" disabled><option value="">—</option></select>
-    <button class="btn small" id="nav-next" title="Fichier suivant" aria-label="Fichier suivant">&gt;</button>
-  </div>
 </header>
 
 <div class="beta-banner" id="beta-banner">
@@ -48,7 +43,6 @@
 <div class="ed-toolbar" id="ed-toolbar">
   <button class="btn" id="btn-new" title="Nouveau fichier .gabc">Nouveau</button>
   <button class="btn" id="btn-open" title="Ouvrir un fichier .gabc/.tex (Ctrl+O)">Ouvrir…</button>
-  <button class="btn tb-secondary" id="btn-opendir" title="Ouvrir un dossier de partitions">Dossier…</button>
   <div class="gb-search" id="gb-search">
     <input type="text" id="gb-input" autocomplete="off" spellcheck="false"
            placeholder="GregoBase : chercher…"
@@ -65,7 +59,6 @@
   <span class="spacer"></span>
   <button class="btn tb-secondary" id="btn-header" title="En-tête du document : champs, modèle d'en-tête">En-tête…</button>
   <button class="btn tb-secondary" id="btn-clean" title="Nettoyer le GABC : en-tête selon le modèle, puis corps de la partition">Nettoyer</button>
-  <label class="opt-check tb-secondary" title="Au nettoyage, remplacer ae par æ et oe par œ (désactivé : Raphael, Israel, poeta restent intacts)"><input type="checkbox" id="opt-ligatures"> æ/œ</label>
   <button class="btn tb-desktop" id="btn-preview" aria-pressed="false" title="Afficher/masquer l'aperçu du score">Aperçu</button>
   <button class="btn tb-desktop" id="btn-symbols" aria-pressed="false" title="Palette de symboles GABC">Symboles</button>
   <span class="tb-secondary tb-style">
@@ -78,7 +71,7 @@
     </select>
   </span>
   <span class="spacer"></span>
-  <button class="btn tb-secondary" id="btn-json" title="Paramètres JSON (Typo.json) : modifier, importer, enregistrer">JSON…</button>
+  <button class="btn tb-secondary" id="btn-json" title="Paramètres de l'aperçu en JSON : modifier, importer ou exporter un Typo.json">JSON…</button>
   <div class="tb-more">
     <button class="btn" id="btn-more" aria-haspopup="true" aria-expanded="false" aria-controls="tb-menu" aria-label="Plus d'actions" title="Plus d'actions">⋯</button>
     <div class="tb-menu" id="tb-menu" hidden></div>
@@ -272,18 +265,17 @@
 
 <!-- Repli sans File System Access : selecteurs de fichiers caches -->
 <input type="file" id="file-input" accept=".gabc,.tex,.json" hidden>
-<input type="file" id="dir-input" webkitdirectory hidden>
 
 <script src="assets/vendor/texsurge.min.js?v=24"></script>
 <script src="assets/vendor/codemirror/codemirror.min.js?v=17"></script>
 <script src="assets/js/gabc-mode.js?v=18"></script>
-<script src="assets/js/preview.js?v=28"></script>
+<script src="assets/js/preview.js?v=29"></script>
 <script src="assets/js/palette-data.js?v=19"></script>
 <script src="assets/js/params-data.js?v=24"></script>
 <script src="assets/js/textfile.js?v=1"></script>
 <script src="assets/js/gabc-header.js?v=2"></script>
 <script src="assets/js/cleaner.js?v=19"></script>
 <script src="assets/js/gregobase.js?v=22"></script>
-<script src="assets/js/editor.js?v=31"></script>
+<script src="assets/js/editor.js?v=32"></script>
 </body>
 </html>

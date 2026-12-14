@@ -299,6 +299,16 @@ Chaque lot fait l'objet d'un commit, ou d'une PR, et se teste séparément. L'or
 | 7.5 | *(Selon D6)* PWA : manifest et service worker qui met en cache l'interface (TexSurge, CodeMirror, index GregoBase) | `site/` | M |
 | 7.6 | README : corriger la section Sécurité (`innerHTML` et écoute réseau), la taille des shards (≈ 5,2 Mo), les captures non utilisées (`screenshots/`, 245 Ko) et le `gregobase-meta.json` versionné en double | [README.md](README.md) | S |
 
+### Après le lot 7 : simplification et retouches visuelles
+
+> **Fait le 14/12/2026**, à la demande de l'utilisateur, avant la mise en ligne.
+> - La gestion par dossier est retirée : plus de bouton « Dossier… », plus de navigation `<` liste `>`, plus de `Typo.json` lu ou écrit à côté des partitions. Elle reste une fonction du bureau. Cela remplace 2.3, 2.8 (clé de brouillon : le nom seul), 3.9 et 3.11 pour la partie dossier, ainsi que le « choix unique par dossier » de 6.3.
+> - Les réglages de l'aperçu sont mémorisés dans le navigateur (`gabc-preview-params`) dès qu'on les change. « JSON… » permet de les éditer, d'importer un `Typo.json`, de l'exporter ou de revenir aux valeurs par défaut.
+> - « Nettoyer » utilise le modèle choisi dans « En-tête… » (automatique par défaut).
+> - L'option des ligatures æ/œ passe dans le panneau Paramètres (rubrique « Nettoyage »). C'est un réglage du navigateur, pas enregistré dans `Typo.json`.
+> - Les barres de division restent noires par défaut : `linecolor` ne colore plus que les portées et les lignes de neumes, et `divider-color` reste le seul réglage qui colore les barres.
+> - Les liserés de couleur sont remplacés : messages teintés avec ✓ ou ⚠, encadré « Ce que le site ne fait pas » teinté, lien de page actif sur fond seul, tiroir de palette avec une ombre, boutons enfoncés (Aperçu, Symboles, Paramètres) en teinte discrète.
+
 ---
 
 ## 4. Points à reporter ensuite au bureau

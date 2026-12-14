@@ -453,10 +453,12 @@
         lcParam = true;
       }
     }
+    // Les barres de division ne suivent pas linecolor : elles restent
+    // noires (couleur du texte), sauf divider-color ci-dessous.
     if (lcParam) {
       var lc = cssColor(lcParam);
       if (lc) {
-        ctxt.staffLineColor = ctxt.neumeLineColor = ctxt.dividerLineColor = lc;
+        ctxt.staffLineColor = ctxt.neumeLineColor = lc;
         used.linecolor = lc;
       }
     }

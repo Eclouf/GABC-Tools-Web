@@ -28,14 +28,9 @@
   var state = {
     fileName: null,          // nom affiche / sert au draft
     fileHandle: null,        // FileSystemFileHandle (écriture possible)
-    dirHandle: null,         // FileSystemDirectoryHandle
-    dirFiles: [],            // [{name, handle?|file?}]
-    paramsFile: null,        // {name, handle?|file?, data}
-    paramsCache: {},
-    paramsComment: null,     // _comment du Typo.json, conserve a l'ecriture
-    dirLabel: '',            // nom du dossier (repli webkitdirectory)
+    params: {},              // reglages de l'apercu (memorises dans le navigateur)
+    paramsComment: null,     // _comment du Typo.json importe, garde a l'export
     fileFormat: null,        // format lu (BOM, CRLF, encodage) : textfile.js
-    paramOverrides: {},
     dirty: false,
     suppressChange: false
   };
@@ -113,7 +108,7 @@
   // Sans File System Access ni fichier ouvert en ecriture, « Enregistrer »
   // telecharge : le bouton le dit.
   function saveDownloads() {
-    return !state.fileHandle && !state.dirHandle && !window.showSaveFilePicker;
+    return !state.fileHandle && !window.showSaveFilePicker;
   }
 
   function refreshStatus() {
@@ -130,15 +125,15 @@
       : 'Enregistrer le fichier (Ctrl+S)';
   }
 
-  // JSON de parametres actif, affiche dans la barre de statut.
+  // Reglages de l'apercu, affiches dans la barre de statut.
   function refreshParamsStatus() {
     var el = $('status-params');
     if (!el) return;
-    var pf = state.paramsFile;
-    el.textContent = pf ? 'Paramètres : ' + pf.name : 'Paramètres : par défaut';
-    el.title = pf
-      ? 'JSON de paramètres lu pour l\'aperçu, et réécrit à l\'enregistrement des réglages'
-      : 'Aucun Typo.json : valeurs par défaut du site';
+    var custom = Object.keys(state.params).length > 0;
+    el.textContent = custom ? 'Paramètres : personnalisés' : 'Paramètres : par défaut';
+    el.title = custom
+      ? 'Réglages de l\'aperçu mémorisés dans ce navigateur (« JSON… » pour exporter un Typo.json)'
+      : 'Valeurs par défaut du site';
   }
 
   cm.on('change', function () {
@@ -152,9 +147,7 @@
 
   /* ================= Brouillon localStorage ================= */
 
-  // Cle : dossier + nom de fichier. Le nom seul faisait proposer le
-  // brouillon de « Kyrie.gabc » du dossier A a l'ouverture du
-  // « Kyrie.gabc » du dossier B. Un index (cle -> date) permet de purger
+  // Cle : nom de fichier. Un index (cle -> date) permet de purger
   // les vieux brouillons : le stockage du navigateur est limite.
   var DRAFT_PREFIX = 'gabc-draft:';
   var DRAFT_INDEX = 'gabc-draft-index';
@@ -163,9 +156,7 @@
   var draftTimer = null;
 
   function draftKey(name) {
-    var dir = state.dirHandle ? state.dirHandle.name : (state.dirLabel || '');
-    return DRAFT_PREFIX + (dir ? dir + '/' : '') +
-      (name || state.fileName || 'nouveau.gabc');
+    return DRAFT_PREFIX + (name || state.fileName || 'nouveau.gabc');
   }
 
   function readDraftIndex() {
@@ -249,8 +240,7 @@
     // flattenParams : un JSON « range » par sections (objets
     // imbriques) ou non formate est aplati en cles plates — les
     // anciennes cles et les nouvelles cohabitent sans perte.
-    var values = P.flattenParams(Object.assign({}, P.DEFAULT_PARAM,
-                               state.paramsCache, state.paramOverrides));
+    var values = P.flattenParams(Object.assign({}, P.DEFAULT_PARAM, state.params));
     // Normalise les booleens saisis en chaines (meme regle que le
     // compositeur Python) pour que l'apercu les interprete bien.
     //Uniquement pour les cles dont le defaut est booleen : les
@@ -290,7 +280,7 @@
     strong.textContent = 'Aucune note pour l\'instant.';
     p1.appendChild(strong);
     var p2 = document.createElement('p');
-    p2.innerHTML = '<b>Ouvrez</b> un fichier (Ouvrir…, Dossier…), ' +
+    p2.innerHTML = '<b>Ouvrez</b> un fichier (Ouvrir…), ' +
       '<b>cherchez</b> une partition dans GregoBase, ou <b>tapez</b> ' +
       'du GABC après <code>%%</code> : le score s\'affiche ici.';
     var b = document.createElement('button');
@@ -515,6 +505,35 @@
     var pane = paramsPane;
     pane.innerHTML = '';
     paramWidgets = {};
+
+    // Rubrique « Nettoyage » : preference du navigateur, pas un
+    // parametre de Typo.json (decision D3 : ligatures desactivees par
+    // defaut).
+    var hClean = document.createElement('h5');
+    hClean.textContent = 'Nettoyage';
+    pane.appendChild(hClean);
+    var rowLig = document.createElement('div');
+    rowLig.className = 'param-row';
+    var labLig = document.createElement('label');
+    labLig.textContent = 'Ligatures æ / œ';
+    labLig.title = 'Au nettoyage, remplacer ae par æ et oe par œ. Désactivé : ' +
+      'Raphael, Israel, poeta restent intacts.';
+    labLig.htmlFor = 'opt-ligatures';
+    var cbLig = document.createElement('input');
+    cbLig.type = 'checkbox';
+    cbLig.id = 'opt-ligatures';
+    cbLig.checked = ligaturesOn();
+    cbLig.addEventListener('change', function () {
+      writeUi('gabc-clean-ligatures', cbLig.checked ? '1' : '0');
+    });
+    rowLig.appendChild(labLig);
+    rowLig.appendChild(cbLig);
+    pane.appendChild(rowLig);
+    var noteLig = document.createElement('p');
+    noteLig.className = 'param-note';
+    noteLig.textContent = 'Réglage du navigateur, pas enregistré dans Typo.json.';
+    pane.appendChild(noteLig);
+
     P.PREVIEW_PARAMS.forEach(function (sec) {
       var title = sec[0], entries = sec[1];
       var h = document.createElement('h5');
@@ -679,8 +698,10 @@
     if (kind === 'bool') v = el.checked;
     else if (kind === 'int') v = String(el.value);
     else v = el.value;
-    state.paramOverrides[key] = v;
+    state.params[key] = v;
+    storeParams();
     syncSwatch(paramWidgets[key]);
+    refreshParamsStatus();
     schedulePreview();
   }
 
@@ -692,198 +713,83 @@
     if (open && mqMobile.matches) paramsPane.scrollIntoView({ block: 'start', behavior: 'smooth' });
   });
 
-  /* ---------- Recherche du JSON de parametres (regle du composer) */
+  /* ---------- Reglages memorises dans le navigateur ------------- */
 
-  // Lecture : le *Typo*.json le plus recent, sinon le *.json le plus
-  // recent du dossier (find_params_file du bureau).
-  function isTypoName(name) { return /typo[^/]*\.json$/i.test(name || ''); }
+  // Les reglages de l'apercu sont gardes dans le navigateur (aucun
+  // Typo.json lu ni ecrit a cote des partitions) ; « JSON… » importe
+  // ou exporte un Typo.json pour la version bureau.
+  var PARAMS_KEY = 'gabc-preview-params';
 
-  async function findParamsFile() {
-    if (!state.dirHandle && !state.dirFiles.length) return null;
-    var files = state.dirFiles.filter(function (f) {
-      return /\.json$/i.test(f.name);
-    });
-    if (!files.length) return null;
-    var typo = files.filter(function (f) { return isTypoName(f.name); });
-    var candidates = typo.length ? typo : files;
-    // Plus recent par derniere modification.
-    var best = null, bestTime = -1;
-    for (var i = 0; i < candidates.length; i++) {
-      var f = candidates[i];
-      var t = -1;
-      try {
-        var file = f.handle ? await f.handle.getFile() : f.file;
-        t = file.lastModified || 0;
-      } catch (e) {}
-      if (t > bestTime) { bestTime = t; best = f; }
-    }
-    return best || null;
-  }
-
-  // Contenu du JSON de parametres connu : {data (carte plate), comment}.
-  // Leve une erreur si le fichier est illisible ou n'est pas un objet.
-  async function readParamsSource() {
-    var pf = state.paramsFile;
-    if (!pf) return { data: {}, comment: null };
-    var file = pf.handle ? await pf.handle.getFile() : pf.file;
-    var parsed = JSON.parse(await file.text());
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      throw new Error('objet JSON attendu');
-    }
-    var comment = (typeof parsed._comment === 'string' && parsed._comment.trim())
-      ? parsed._comment : null;
-    return { data: P.flattenParams(parsed), comment: comment };
-  }
-
-  async function loadParams() {
-    state.paramsCache = {};
-    state.paramsComment = null;
-    state.paramsFile = await findParamsFile();
-    if (state.paramsFile) {
-      try {
-        var src = await readParamsSource();
-        state.paramsCache = src.data;
-        state.paramsComment = src.comment;
-      } catch (e) {
-        setStatus('JSON de paramètres illisible (' + state.paramsFile.name +
-                  ') : ' + e.message + ' — il ne sera pas modifié.');
+  function loadStoredParams() {
+    var data = {}, comment = null;
+    try {
+      var raw = JSON.parse(localStorage.getItem(PARAMS_KEY) || 'null');
+      if (raw && raw.data && typeof raw.data === 'object' && !Array.isArray(raw.data)) {
+        data = P.flattenParams(raw.data);
+        if (typeof raw.comment === 'string') comment = raw.comment;
       }
+    } catch (e) {}
+    state.params = data;
+    state.paramsComment = comment;
+  }
+
+  function storeParams() {
+    try {
+      if (Object.keys(state.params).length || state.paramsComment) {
+        localStorage.setItem(PARAMS_KEY, JSON.stringify(
+          { data: state.params, comment: state.paramsComment }));
+      } else {
+        localStorage.removeItem(PARAMS_KEY);
+      }
+    } catch (e) {
+      setStatus('Réglages non mémorisés : stockage du navigateur indisponible.');
     }
+  }
+
+  // Remplace tous les reglages (import, dialogue JSON, valeurs par defaut).
+  function commitParams(data, comment) {
+    state.params = data;
+    state.paramsComment = comment || null;
+    storeParams();
     reloadParamWidgets();
+    schedulePreview();
   }
 
-  // Cible d'ecriture du JSON de parametres (params_write_target du
-  // bureau) : on n'ecrit jamais dans un JSON qui n'est pas un
-  // *Typo*.json du dossier (metadata.json…), sauf fichier choisi
-  // explicitement (import, selecteur). A defaut, Typo.json est cree
-  // dans le dossier ; sans dossier, showSaveFilePicker (fichier choisi
-  // memorise). Retourne null si aucune ecriture n'est possible.
-  async function paramsSaveTarget() {
-    var pf = state.paramsFile;
-    if (pf && pf.handle && pf.chosen) {
-      return { name: pf.name, handle: pf.handle, chosen: true, dir: null };
-    }
-    if (pf && pf.handle && isTypoName(pf.name)) {
-      return { name: pf.name, handle: pf.handle, dir: state.dirHandle };
-    }
-    if (state.dirHandle) {
-      var fh = await state.dirHandle.getFileHandle('Typo.json', { create: true });
-      if (!state.dirFiles.some(function (f) { return f.name === 'Typo.json'; })) {
-        state.dirFiles.push({ name: 'Typo.json', handle: fh });
-      }
-      return { name: 'Typo.json', handle: fh, dir: state.dirHandle };
-    }
-    if (window.showSaveFilePicker) {
-      try {
-        var h = await showSaveFilePicker({
-          suggestedName: 'Typo.json',
-          types: [{ description: 'Paramètres JSON',
-                    accept: { 'application/json': ['.json'] } }]
-        });
-        return { name: h.name, handle: h, chosen: true, dir: null };
-      } catch (e) { return null; } // annule par l'utilisateur
-    }
-    return null;
-  }
-
-  // JSON ecrit : carte plate ordonnee, _comment d'origine en tete.
+  // JSON exporte : carte plate ordonnee, _comment d'origine en tete.
   function serializeParams(data, comment) {
     var ordered = P.orderedParams(data);
     var out = comment ? Object.assign({ _comment: comment }, ordered) : ordered;
     return JSON.stringify(out, null, 4) + '\n';
   }
 
-  // Les valeurs ecrites deviennent les valeurs courantes (sinon le
-  // panneau et l'apercu reviendraient a celles d'avant).
-  function commitParams(data, comment) {
-    state.paramsCache = data;
-    state.paramsComment = comment;
-    state.paramOverrides = {};
-    reloadParamWidgets();
-    schedulePreview();
-  }
-
-  // Ecrit `data` (carte plate complete du fichier) ; copie l'ancien
-  // contenu en <nom>.bak quand le dossier est accessible. Retourne
-  // true si les parametres sont enregistres (ou telecharges).
-  async function writeParams(data, comment) {
-    var target = null;
-    try {
-      target = await paramsSaveTarget();
-    } catch (e) {
-      setStatus('Impossible de créer Typo.json : ' + e.message);
-      return false;
-    }
-    if (!target) {
-      // Pas d'ecriture possible (input webkitdirectory, Firefox…).
-      downloadParamsJson(data, comment);
-      commitParams(data, comment);
-      setStatus('Paramètres téléchargés (Typo.json) : placez-le dans le dossier des partitions.', 'info');
-      return true;
-    }
-    var backup = false;
-    try {
-      var old = null;
+  // Seuls les reglages choisis sont exportes : les valeurs par defaut
+  // du site (polices web…) ne doivent pas s'imposer au bureau.
+  async function exportParamsJson() {
+    var text = serializeParams(state.params, state.paramsComment);
+    if (window.showSaveFilePicker) {
+      var h;
       try {
-        var current = await target.handle.getFile();
-        if (current.size) old = await current.text();
-      } catch (e) { old = null; }
-      if (old !== null && target.dir) {
-        var bh = await target.dir.getFileHandle(target.name + '.bak', { create: true });
-        var bw = await bh.createWritable();
-        await bw.write(old);
-        await bw.close();
-        backup = true;
+        h = await showSaveFilePicker({
+          suggestedName: 'Typo.json',
+          types: [{ description: 'Paramètres JSON',
+                    accept: { 'application/json': ['.json'] } }]
+        });
+      } catch (e) {
+        if (e.name !== 'AbortError') setStatus('Export impossible : ' + e.message, 'error');
+        return;
       }
-      var writable = await target.handle.createWritable();
-      await writable.write(serializeParams(data, comment));
-      await writable.close();
-    } catch (e) {
-      setStatus('Impossible d\'écrire ' + target.name + ' : ' + e.message, 'error');
-      return false;
+      try {
+        var w = await h.createWritable();
+        await w.write(text);
+        await w.close();
+      } catch (e) {
+        setStatus('Impossible d\'écrire ' + h.name + ' : ' + e.message, 'error');
+        return;
+      }
+      setStatus('Paramètres exportés dans ' + h.name, 'ok');
+      return;
     }
-    state.paramsFile = { name: target.name, handle: target.handle, chosen: !!target.chosen };
-    commitParams(data, comment);
-    setStatus('Paramètres enregistrés dans ' + target.name +
-              (backup ? ' (ancienne version : ' + target.name + '.bak)' : ''), 'ok');
-    return true;
-  }
-
-  function warnUnreadableParams(e) {
-    var name = state.paramsFile ? state.paramsFile.name : 'Le JSON de paramètres';
-    setStatus(name + ' est illisible : paramètres non enregistrés.');
-    return showModal({
-      title: 'Paramètres non enregistrés',
-      body: name + ' est illisible (' + e.message + ') : il n\'est pas ' +
-        'modifié et les réglages ne sont pas enregistrés. Corrigez ou ' +
-        'supprimez ce fichier, puis recommencez.',
-      buttons: [{ label: 'OK', cls: 'primary', value: 'ok' }]
-    });
-  }
-
-  // Enregistre les reglages modifies du panneau. Un JSON illisible
-  // n'est jamais ecrase. Sans JSON existant, seules les valeurs
-  // modifiees sont ecrites : les valeurs par defaut du site (polices
-  // web…) ne doivent pas s'imposer a la compilation PDF du bureau.
-  async function persistParams() {
-    if (!hasParamChanges()) return true;
-    var src;
-    try {
-      src = await readParamsSource();
-    } catch (e) {
-      await warnUnreadableParams(e);
-      return false;
-    }
-    return writeParams(Object.assign({}, src.data, state.paramOverrides), src.comment);
-  }
-
-  function downloadParamsJson(data, comment) {
-    if (!data) {
-      data = Object.assign({}, state.paramsCache, state.paramOverrides);
-      comment = state.paramsComment;
-    }
-    var blob = new Blob([serializeParams(data, comment)],
-                        { type: 'application/json' });
+    var blob = new Blob([text], { type: 'application/json' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = 'Typo.json';
@@ -893,13 +799,13 @@
       document.body.removeChild(a);
       URL.revokeObjectURL(a.href);
     }, 400);
+    setStatus('Typo.json téléchargé.', 'ok');
   }
 
   /* ---------- Editeur JSON complet (port JsonParamsDialog) ------ */
 
   function openJsonDialog() {
-    var values = P.flattenParams(Object.assign({}, P.DEFAULT_PARAM,
-                               state.paramsCache, state.paramOverrides));
+    var values = P.flattenParams(Object.assign({}, P.DEFAULT_PARAM, state.params));
     var order = [];
     var seen = {};
     P.PARAM_SECTIONS.forEach(function (sec) {
@@ -983,61 +889,50 @@
     });
 
     showModal({
-      title: 'Paramètres JSON de la partition',
+      title: 'Paramètres de l\'aperçu (JSON)',
       bodyEl: body,
       buttons: [
         { label: 'Annuler', cls: '', value: 'cancel' },
-        { label: 'Importer un fichier…', cls: '', value: 'import' },
-        { label: 'Télécharger Typo.json', cls: '', value: 'download' },
+        { label: 'Valeurs par défaut', cls: '', value: 'reset' },
+        { label: 'Importer un Typo.json…', cls: '', value: 'import' },
+        { label: 'Exporter Typo.json', cls: '', value: 'export' },
         { label: 'Enregistrer', cls: 'primary', value: 'save' }
       ]
-    }).then(function (btn) {
-      if (!btn) return;
+    }).then(async function (btn) {
+      if (!btn || btn === 'cancel') return;
       if (btn === 'import') { importJsonFromPicker(); return; }
+      if (btn === 'reset') {
+        commitParams({}, null);
+        setStatus('Paramètres remis aux valeurs par défaut.', 'ok');
+        return;
+      }
       var result = {};
       Object.keys(fields).forEach(function (k) {
         var f = fields[k];
         if (f.kind === 'bool') result[k] = f.el.checked;
         else result[k] = f.el.value;
       });
-      if (btn === 'save' || btn === 'download') {
-        (async function () {
-          // Un JSON illisible n'est jamais ecrase.
-          var src;
-          try {
-            src = await readParamsSource();
-          } catch (e) {
-            await warnUnreadableParams(e);
-            return;
-          }
-          // On ecrit les cles du fichier et celles qui different des
-          // valeurs par defaut du site : pas les polices web par
-          // defaut, qui feraient echouer la compilation PDF du bureau.
-          var data = {};
-          Object.keys(result).forEach(function (k) {
-            var dflt = P.DEFAULT_PARAM[k];
-            if (k in src.data || dflt === undefined ||
-                String(result[k]) !== String(dflt)) {
-              data[k] = result[k];
-            }
-          });
-          if (btn === 'save') {
-            // Fichier connu / Typo.json du dossier / fichier choisi,
-            // sinon telechargement (writeParams).
-            await writeParams(data, src.comment);
-          } else {
-            downloadParamsJson(data, src.comment);
-            commitParams(data, src.comment);
-          }
-        })();
-      }
+      // On garde les cles deja reglees et celles qui different des
+      // valeurs par defaut du site : pas les polices web par defaut,
+      // qui feraient echouer la compilation PDF du bureau a l'export.
+      var data = {};
+      Object.keys(result).forEach(function (k) {
+        var dflt = P.DEFAULT_PARAM[k];
+        if (k in state.params || dflt === undefined ||
+            String(result[k]) !== String(dflt)) {
+          data[k] = result[k];
+        }
+      });
+      commitParams(data, state.paramsComment);
+      if (btn === 'export') await exportParamsJson();
+      else setStatus('Paramètres enregistrés dans ce navigateur.', 'ok');
     });
   }
 
   // Import d'un JSON de parametres depuis le dialogue JSON.
   async function importJsonFromPicker() {
     if (!window.showOpenFilePicker) {
-      pickWithInput('.json', function (f) { importParamsJson(f, null); });
+      pickWithInput('.json', function (f) { importParamsJson(f); });
       return;
     }
     var h;
@@ -1051,7 +946,7 @@
       if (e.name !== 'AbortError') setStatus('Import impossible : ' + e.message, 'error');
       return;
     }
-    await importParamsJson(await h.getFile(), h);
+    await importParamsJson(await h.getFile());
   }
 
   $('btn-json').addEventListener('click', openJsonDialog);
@@ -1252,45 +1147,6 @@
       return true;
     }
     return false;
-  }
-
-  /* ---------- Parametres modifies non enregistres ---------------- */
-
-  function hasParamChanges() {
-    return Object.keys(state.paramOverrides || {}).length > 0;
-  }
-
-  // Avant de changer de dossier (ou d'ouvrir un fichier hors dossier) :
-  // les reglages du panneau concernent le Typo.json du dossier courant.
-  async function guardParams() {
-    if (!hasParamChanges()) return true;
-    var r = await showModal({
-      title: 'Paramètres non enregistrés',
-      body: 'Les réglages du panneau Paramètres ont été modifiés et ne ' +
-        'sont pas enregistrés dans le Typo.json du dossier. Les enregistrer ?',
-      buttons: [
-        { label: 'Annuler', cls: '', value: 'cancel' },
-        { label: 'Ignorer', cls: 'danger', value: 'discard' },
-        { label: 'Enregistrer', cls: 'primary', value: 'save' }
-      ]
-    });
-    if (r === 'save') return await persistParams();
-    if (r === 'discard') {
-      state.paramOverrides = {};
-      reloadParamWidgets();
-      schedulePreview();
-      return true;
-    }
-    return false;
-  }
-
-  // Nouveau contexte (autre dossier, fichier hors dossier) : plus rien
-  // du Typo.json precedent ne doit s'appliquer ni etre reecrit.
-  function resetParamsContext() {
-    state.paramsFile = null;
-    state.paramsCache = {};
-    state.paramOverrides = {};
-    refreshParamsStatus();
   }
 
   /* ================= Palette symboles ================= */
@@ -1636,18 +1492,14 @@
       });
       return;
     }
-    // Modele impose (choisi une fois par dossier), sinon automatique.
-    var tplName = await templateForClean();
-    if (tplName === null) {
-      setStatus('Nettoyage annulé : texte inchangé.', 'info');
-      return;
-    }
+    // Modele choisi dans « En-tête… », sinon automatique.
+    var tplName = templateForClean();
     setStatus('Nettoyage en cours…');
     var notes = [];
     try {
       var result = await Cleaner.cleanGabc(content, GABCDialogs.ask,
         GABCDialogs.choose, {
-          ligatures: !!(ligaturesOpt && ligaturesOpt.checked),
+          ligatures: ligaturesOn(),
           fileName: headerFileName(),
           store: headerStore(),
           template: tplName || undefined,
@@ -1682,17 +1534,10 @@
   });
 
   // Option « ligatures æ/œ » du nettoyage (decision D3 : desactivee
-  // par defaut, memorisee dans le navigateur).
-  var ligaturesOpt = $('opt-ligatures');
-  if (ligaturesOpt) {
-    try {
-      ligaturesOpt.checked = localStorage.getItem('gabc-clean-ligatures') === '1';
-    } catch (e) {}
-    ligaturesOpt.addEventListener('change', function () {
-      try {
-        localStorage.setItem('gabc-clean-ligatures', this.checked ? '1' : '0');
-      } catch (e) {}
-    });
+  // par defaut, memorisee dans le navigateur). Case dans le panneau
+  // Parametres, rubrique « Nettoyage ».
+  function ligaturesOn() {
+    return readUi('gabc-clean-ligatures', '0') === '1';
   }
 
   /* ================= En-tete et modeles d'en-tete ================= */
@@ -1713,10 +1558,9 @@
   var SAMPLE_HEADER = 'name: Puer natus est;\noffice-part: Introitus;\nmode: 7;\n' +
     'occasion: In Nativitate Domini;\n% commentaire de transcription\n';
 
-  // Modele impose ('' = automatique). Il vaut pour tout le dossier
-  // ouvert : demande une seule fois, oublie en changeant de dossier.
+  // Modele impose ('' = automatique selon l'office-part), choisi dans
+  // le panneau « En-tête… » ; il vaut jusqu'a la fermeture de la page.
   state.headerTemplate = '';
-  state.headerTemplateAsked = false;
 
   var storeWarned = false;
   function headerStore() {
@@ -1837,40 +1681,15 @@
     showModal({ title: 'En-tête', body: notes.join('\n') });
   }
 
-  /* ---------- Modele du dossier ---------- */
+  /* ---------- Modele pour le nettoyage ---------- */
 
-  function inFolder() {
-    return !!state.dirHandle || sourceFiles().length > 0;
-  }
-
-  // Modele impose pour le nettoyage : demande une seule fois par
-  // dossier quand il y a plusieurs modeles. null = annule.
-  async function templateForClean() {
-    var store = headerStore();
-    if (state.headerTemplate && !store.get(state.headerTemplate)) {
+  // Modele choisi dans « En-tête… » ('' = automatique). Un modele
+  // supprime entre-temps redevient « automatique ».
+  function templateForClean() {
+    if (state.headerTemplate && !headerStore().get(state.headerTemplate)) {
       state.headerTemplate = '';
     }
-    if (!state.headerTemplateAsked && inFolder() && store.templates.length > 1) {
-      var v = await showModal({
-        title: 'Modèle d\'en-tête pour ce dossier',
-        body: 'Ce choix vaut pour tous les fichiers du dossier, jusqu\'à ce ' +
-          'que vous changiez de dossier (modifiable dans « En-tête… »). ' +
-          '« Automatique » : selon l\'office-part de chaque fichier.',
-        input: 'select',
-        options: [['', AUTO_LABEL]].concat(store.names().map(function (n) {
-          return [n, n + (n === store.default ? ' ★' : '')];
-        }))
-      });
-      if (v === null) return null;
-      state.headerTemplate = v;
-      state.headerTemplateAsked = true;
-    }
     return state.headerTemplate;
-  }
-
-  function resetFolderTemplate() {
-    state.headerTemplate = '';
-    state.headerTemplateAsked = false;
   }
 
   /* ---------- Panneau En-tete ---------- */
@@ -2057,7 +1876,6 @@
   $('btn-header').addEventListener('click', openHeaderPanel);
   $('hdr-template').addEventListener('change', function () {
     state.headerTemplate = this.value;
-    state.headerTemplateAsked = true;
   });
   $('hdr-apply').addEventListener('click', function () {
     applyHeaderTemplate($('hdr-template').value);
@@ -2514,7 +2332,6 @@
     // plus recent que le gabarit est propose.
     await proposeDraft('nouveau.gabc', text);
     setStatus('Nouveau fichier .gabc');
-    syncNav();
   }
 
   // Lit le fichier sans alterer son format (textfile.js) : le BOM, les
@@ -2525,11 +2342,9 @@
     state.fileFormat = read.format;
     applyContent(read.text, file.name);
     await proposeDraft(file.name, read.text);
-    await loadParams();
     setStatus('Ouvert : ' + file.name + (read.format.converted
       ? ' — lu en Windows-1252 (pas en UTF-8) : il sera enregistré en UTF-8.'
       : ''));
-    syncNav();
   }
 
   async function openFileHandle(handle) {
@@ -2540,38 +2355,22 @@
     await openFile(file, null);
   }
 
-  // Quitte le dossier courant : un fichier ouvert hors du dossier ne
-  // doit ni utiliser ni reecrire le Typo.json de ce dossier.
-  function leaveDirectory() {
-    state.dirHandle = null;
-    state.dirFiles = [];
-    state.dirLabel = '';
-    resetParamsContext();
-    resetFolderTemplate();
-  }
-
   $('btn-new').addEventListener('click', async function () {
     if (!(await guardDirty())) return;
     await newFile();
   });
 
-  // Import d'un JSON de parametres choisi explicitement : il devient le
-  // fichier lu et reecrit (meme s'il ne s'appelle pas *Typo*.json).
-  async function importParamsJson(file, handle) {
-    if (!(await guardParams())) return;
+  // Import d'un Typo.json : il remplace les reglages de l'apercu
+  // memorises dans le navigateur (le fichier n'est pas reecrit).
+  async function importParamsJson(file) {
     try {
       var data = JSON.parse(await file.text());
       if (!data || typeof data !== 'object' || Array.isArray(data)) {
         throw new Error('objet JSON attendu');
       }
-      state.paramsFile = handle
-        ? { name: file.name, handle: handle, chosen: true }
-        : { name: file.name, file: file, chosen: true };
-      state.paramOverrides = {};
-      state.paramsCache = P.flattenParams(data);
-      state.paramsComment = typeof data._comment === 'string' ? data._comment : null;
-      reloadParamWidgets();
-      schedulePreview();
+      var flat = P.flattenParams(data);
+      delete flat._comment;
+      commitParams(flat, typeof data._comment === 'string' ? data._comment : null);
       setStatus('Paramètres importés depuis ' + file.name, 'ok');
     } catch (e) {
       setStatus('JSON invalide : ' + e.message, 'error');
@@ -2591,7 +2390,7 @@
         { label: 'Importer les paramètres', cls: 'primary', value: 'import' }
       ]
     });
-    if (r === 'import') await importParamsJson(file, handle);
+    if (r === 'import') await importParamsJson(file);
   }
 
   // Selecteur de repli (<input type=file>). click() doit venir avant
@@ -2609,8 +2408,6 @@
 
   async function openChosenSource(file, handle) {
     if (!(await guardDirty())) return;
-    if (!(await guardParams())) return;
-    leaveDirectory();
     if (handle) await openFileHandle(handle);
     else await openFileObject(file);
   }
@@ -2636,176 +2433,6 @@
     }
     if (isJsonName(h.name)) await confirmJsonImport(await h.getFile(), h);
     else await openChosenSource(null, h);
-  });
-
-  // Seuls les fichiers du dossier lui-meme comptent, comme avec
-  // showDirectoryPicker : webkitdirectory renvoie aussi ceux des
-  // sous-dossiers (« dossier/sous/x.gabc »), dont les noms peuvent se
-  // repeter.
-  function topLevelFiles(files) {
-    return files.filter(function (f) {
-      var path = String(f.webkitRelativePath || '');
-      return !path || path.split('/').length === 2;
-    });
-  }
-
-  async function openDirFromInput(all) {
-    if (!(await guardDirty())) return;
-    if (!(await guardParams())) return;
-    leaveDirectory();
-    // Nom du dossier (cle des brouillons) : 1er segment du chemin.
-    state.dirLabel = String(all[0].webkitRelativePath || '').split('/')[0];
-    var files = topLevelFiles(all);
-    // Les JSON entrent dans dirFiles pour findParamsFile (regle
-    // du composer : *Typo*.json, sinon le plus recent *.json).
-    state.dirFiles = files
-      .filter(function (f) { return /\.(gabc|tex|json)$/i.test(f.name); })
-      .map(function (f) { return { name: f.name, file: f }; })
-      .sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; });
-    var firstSrc = sourceFiles()[0];
-    if (firstSrc) {
-      await openFileObject(firstSrc.file);
-    } else {
-      await newFile();
-      setStatus('Dossier ouvert (aucun .gabc/.tex)');
-    }
-  }
-
-  $('btn-opendir').addEventListener('click', async function () {
-    if (!window.showDirectoryPicker) {
-      // Repli : input webkitdirectory (lecture seule). Selecteur
-      // d'abord, questions (modifications non enregistrees) ensuite.
-      var input = $('dir-input');
-      input.onchange = function () {
-        var all = Array.prototype.slice.call(this.files);
-        this.value = '';
-        if (all.length) openDirFromInput(all);
-      };
-      input.click();
-      return;
-    }
-    // Comme pour un fichier : ne pas perdre les modifications
-    // non enregistrees en changeant de dossier (texte et parametres).
-    if (!(await guardDirty())) return;
-    if (!(await guardParams())) return;
-    var dir;
-    try {
-      dir = await showDirectoryPicker({ mode: 'readwrite' });
-    } catch (e) {
-      if (e.name !== 'AbortError') setStatus('Ouverture du dossier impossible : ' + e.message, 'error');
-      return;
-    }
-    leaveDirectory();
-    await loadDirectory(dir, null);
-  });
-
-  async function loadDirectory(dirHandle, initialName) {
-    resetFolderTemplate();
-    state.dirHandle = dirHandle;
-    state.dirFiles = [];
-    var jsonFiles = [];
-    for await (var entry of dirHandle.values()) {
-      if (entry.kind !== 'file') continue;
-      var n = entry.name.toLowerCase();
-      if (n.endsWith('.gabc') || n.endsWith('.tex')) {
-        state.dirFiles.push({ name: entry.name, handle: entry });
-      } else if (n.endsWith('.json')) {
-        jsonFiles.push({ name: entry.name, handle: entry });
-      }
-    }
-    state.dirFiles.sort(function (a, b) {
-      return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1;
-    });
-    // Les JSON rejoignent dirFiles pour findParamsFile.
-    state.dirFiles = state.dirFiles.concat(jsonFiles);
-    syncNav();
-    // L'index doit etre calcule sur sourceFiles() (sans les JSON) :
-    // gotoIndex() indexe cette liste, pas dirFiles.
-    var srcs = sourceFiles();
-    if (initialName) {
-      var idx = srcs.findIndex(function (f) {
-        return f.name.toLowerCase() === initialName.toLowerCase();
-      });
-      if (idx >= 0) { await gotoIndex(idx); return; }
-    }
-    if (srcs.length) {
-      await gotoIndex(0);
-    } else {
-      await newFile();
-      setStatus('Dossier ouvert (aucun .gabc/.tex)');
-    }
-  }
-
-  function sourceFiles() {
-    return state.dirFiles.filter(function (f) {
-      return /\.(gabc|tex)$/i.test(f.name);
-    });
-  }
-
-  function syncNav() {
-    var files = sourceFiles();
-    var sel = $('nav-files');
-    sel.innerHTML = '';
-    document.body.classList.toggle('no-dir', !files.length);
-    sel.disabled = !files.length;
-    if (!files.length) {
-      var opt = document.createElement('option');
-      opt.textContent = '—';
-      sel.appendChild(opt);
-      $('nav-prev').disabled = true;
-      $('nav-next').disabled = true;
-      return;
-    }
-    files.forEach(function (f) {
-      var opt = document.createElement('option');
-      opt.value = f.name;
-      opt.textContent = f.name;
-      sel.appendChild(opt);
-    });
-    var idx = files.findIndex(function (f) { return f.name === state.fileName; });
-    if (idx >= 0) {
-      sel.value = state.fileName;
-    } else {
-      // Fichier ouvert hors du dossier (via « Ouvrir… ») : ne pas
-      // afficher un fichier du dossier qui n'est pas celui edite.
-      var cur = document.createElement('option');
-      cur.value = '';
-      cur.textContent = state.fileName ? '(hors dossier)' : '—';
-      sel.insertBefore(cur, sel.firstChild);
-      sel.value = '';
-    }
-    $('nav-prev').disabled = idx <= 0;
-    // idx < 0 : « suivant » mene au premier fichier du dossier.
-    $('nav-next').disabled = idx >= files.length - 1;
-  }
-
-  async function gotoIndex(idx) {
-    var files = sourceFiles();
-    if (idx < 0 || idx >= files.length) return;
-    var f = files[idx];
-    if (f.handle) {
-      if (!(await guardDirty())) { syncNav(); return; }
-      await openFileHandle(f.handle);
-    } else if (f.file) {
-      if (!(await guardDirty())) { syncNav(); return; }
-      await openFileObject(f.file);
-    }
-  }
-
-  $('nav-prev').addEventListener('click', function () {
-    var files = sourceFiles();
-    var idx = files.findIndex(function (f) { return f.name === state.fileName; });
-    gotoIndex(idx - 1);
-  });
-  $('nav-next').addEventListener('click', function () {
-    var files = sourceFiles();
-    var idx = files.findIndex(function (f) { return f.name === state.fileName; });
-    gotoIndex(idx + 1);
-  });
-  $('nav-files').addEventListener('change', function () {
-    var files = sourceFiles();
-    var idx = files.findIndex(function (f) { return f.name === this.value; });
-    if (idx >= 0) gotoIndex(idx);
   });
 
   /* ================= Recherche GregoBase ================= */
@@ -2958,7 +2585,6 @@
       await proposeDraft(name, text);
       setStatus('Ouvert : ' + name +
         (hit.incipit ? ' — ' + hit.incipit : ''));
-      syncNav();
     } catch (e) {
       setStatus('GregoBase : ' + e.message, 'error');
     }
@@ -3005,57 +2631,8 @@
         var writable = await state.fileHandle.createWritable();
         await writable.write(text);
         await writable.close();
-      } else if (state.dirHandle) {
-        // Nouveau fichier dans le dossier : demande le nom.
-        var newName = await showModal({
-          title: 'Enregistrer dans le dossier',
-          body: 'Nom du fichier :',
-          input: 'text',
-          initial: name
-        });
-        if (newName == null || !newName.trim()) {
-          setStatus('Enregistrement annulé.');
-          return false;
-        }
-        newName = newName.trim();
-        if (!/\.(gabc|tex)$/i.test(newName)) newName += '.gabc';
-        // Ne pas ecraser silencieusement un fichier existant.
-        var exists = false;
-        try {
-          await state.dirHandle.getFileHandle(newName);
-          exists = true;
-        } catch (e) {}
-        if (exists) {
-          var ov = await showModal({
-            title: 'Fichier existant',
-            body: '« ' + newName + ' » existe déjà dans le dossier. ' +
-                  'L\'écraser ?',
-            buttons: [
-              { label: 'Annuler', cls: '', value: 'cancel' },
-              { label: 'Écraser', cls: 'danger', value: 'ok' }
-            ]
-          });
-          if (ov !== 'ok') {
-            setStatus('Enregistrement annulé.');
-            return false;
-          }
-        }
-        var fh = await state.dirHandle.getFileHandle(newName, { create: true });
-        var w2 = await fh.createWritable();
-        await w2.write(TF.encode(cm.getValue(), null));
-        await w2.close();
-        // Le fichier est ecrit : on purge le dirty AVANT de recharger
-        // le dossier, sinon la navigation redemanderait de confirmer.
-        clearDraft(name);
-        clearDraft(newName);
-        state.dirty = false;
-        refreshStatus();
-        await loadDirectory(state.dirHandle, newName);
-        await persistParams();
-        setStatus('Enregistré : ' + newName, 'ok');
-        return true;
       } else if (window.showSaveFilePicker) {
-        // Fichier hors dossier (nouveau, GregoBase) : l'utilisateur
+        // Fichier sans emplacement (nouveau, GregoBase) : l'utilisateur
         // choisit ou l'ecrire ; les enregistrements suivants y vont.
         var picked;
         try {
@@ -3099,7 +2676,6 @@
       setStatus(downloaded
         ? 'Téléchargé : ' + name + ' (dossier des téléchargements)'
         : 'Enregistré : ' + name, 'ok');
-      await persistParams();
       return true;
     } catch (e) {
       setStatus('Enregistrement impossible : ' + e.message, 'error');
@@ -3181,9 +2757,9 @@
   /* ================= Init ================= */
 
   buildPalette();
+  loadStoredParams();
   buildParamsPane();
   refreshStatus();
-  syncNav();
   updateNeumeInput();
 
   // Etat memorise des panneaux. Premiere visite : la palette est
@@ -3196,7 +2772,7 @@
 
   /* ---------- Menu « ⋯ » des petits ecrans ---------- */
 
-  // Sous 600 px, les actions secondaires (Dossier, En-tete, Nettoyer, æ/œ,
+  // Sous 600 px, les actions secondaires (En-tete, Nettoyer,
   // Style, JSON) sont deplacees dans le menu ; elles reviennent a leur
   // place au-dela. Deplacer les noeuds garde leurs ecouteurs.
   (function initToolbarMenu() {
@@ -3248,15 +2824,8 @@
   /* ---------- Navigateurs sans File System Access ---------- */
 
   // iOS, Firefox, Safari : pas d'ecriture sur le disque, les fichiers
-  // sont telecharges. « Dossier… » n'est garde que s'il fonctionne
-  // (repli webkitdirectory, absent d'iOS et d'Android).
+  // sont telecharges.
   (function initCapabilities() {
-    var ua = navigator.userAgent || '';
-    var mobileOs = /iP(hone|od|ad)|Android/.test(ua) ||
-      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    var canPickDir = !!window.showDirectoryPicker ||
-      (!mobileOs && 'webkitdirectory' in document.createElement('input'));
-    if (!canPickDir) $('btn-opendir').hidden = true;
     if (!window.showOpenFilePicker) $('status-limited').hidden = false;
   })();
 
@@ -3288,8 +2857,7 @@
     fitViewport();
   }
 
-  // Parametres : valeurs par defaut du schema.
-  state.paramsCache = {};
+  // Parametres : valeurs par defaut + reglages memorises.
   reloadParamWidgets();
 
   // Premier affichage : en-tete du modele par defaut de l'utilisateur
@@ -3304,10 +2872,10 @@
     schedulePreview();
   });
 
-  // Warn si fermeture avec modifications.
-  // Les reglages du panneau non enregistres comptent aussi.
+  // Warn si fermeture avec modifications (les reglages de l'apercu
+  // sont deja memorises dans le navigateur).
   window.addEventListener('beforeunload', function (e) {
-    if (state.dirty || hasParamChanges()) {
+    if (state.dirty) {
       e.preventDefault();
       e.returnValue = '';
     }
