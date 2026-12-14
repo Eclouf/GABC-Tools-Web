@@ -25,8 +25,8 @@ Statut : ✅ en place · 🔶 partiel · ❌ non en place · ➖ sans objet
 | `abovelinestextraise` | `gregorio.changeDim('abovelinestextraise')` (si `chords`) | ✅ |
 | `firstsyllableinitial-capital` | `firstSyllableInitialStyle` | ✅ |
 | `firstword-smallcaps` | `firstWordStyle` | ✅ |
-| `linecolor` | `staffLineColor` + `neumeLineColor` + `dividerLineColor` | ✅ |
-| `divider-color` | `dividerLineColor` (prime sur `linecolor`) | ✅ aperçu seul |
+| `linecolor` | `staffLineColor` + `neumeLineColor` (les barres restent noires) | ✅ |
+| `divider-color` | `dividerLineColor` (seul réglage qui colore les barres) | ✅ aperçu seul |
 | `chords` | active `textStyles.al` | ✅ |
 | `chords-font` | `textStyles.al.font` (+ `annotation.font` concaténé) | 🔶 |
 | `chords-size` | `textStyles.al.size` | ✅ |

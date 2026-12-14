@@ -2,87 +2,121 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>gabc-tools — Éditeur</title>
+<meta name="description" content="Éditeur GABC en ligne : aperçu de la partition en direct, palette de symboles, nettoyage, modèles d'en-tête, recherche GregoBase, export SVG, PNG ou JPEG. Vos fichiers restent sur votre machine.">
 <link rel="icon" type="image/svg+xml" href="assets/img/logo.svg">
+<link rel="icon" type="image/png" sizes="256x256" href="assets/img/logo-256.png">
+<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+<meta name="theme-color" content="#1e1f24">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="gabc-tools">
+<meta property="og:title" content="gabc-tools — Éditeur">
+<meta property="og:description" content="Éditeur GABC en ligne : aperçu de la partition en direct, palette de symboles, nettoyage, modèles d'en-tête, recherche GregoBase, export SVG, PNG ou JPEG. Vos fichiers restent sur votre machine.">
+<meta property="og:url" content="https://eclouf.github.io/GABC-Tools-Web/editor.html">
+<meta property="og:image" content="https://eclouf.github.io/GABC-Tools-Web/assets/img/editeur.png">
+<meta property="og:locale" content="fr_FR">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="assets/vendor/codemirror/codemirror.min.css?v=17">
 <link rel="stylesheet" href="assets/css/gabc-themes.css?v=17">
-<link rel="stylesheet" href="assets/css/style.css?v=20">
+<link rel="stylesheet" href="assets/css/style.css?v=25">
 </head>
-<body class="editor-page">
+<body class="editor-page" data-view="code">
 
-<header class="ed-header">
-  <a href="index.html" class="btn small" title="Retour à la présentation">← Accueil</a>
-  <div>
-    <div class="ed-title">Éditeur de source</div>
-    <div class="ed-subtitle">gabc-tools · .gabc / .tex</div>
-  </div>
+<header class="site-header ed-header">
+  <a class="brand" href="index.html" title="Accueil gabc-tools"><img src="assets/img/logo.svg" alt="" width="26" height="26"><span>gabc-tools</span></a>
+  <h1 class="page-title">Éditeur<span class="page-sub"> · .gabc / .tex</span></h1>
   <div class="spacer"></div>
-  <div class="ed-nav">
-    <button class="btn small" id="nav-prev" title="Fichier précédent">&lt;</button>
-    <select id="nav-files" title="Fichiers du dossier"><option value="">—</option></select>
-    <button class="btn small" id="nav-next" title="Fichier suivant">&gt;</button>
-  </div>
+  <nav class="site-nav" aria-label="Pages du site">
+    <a href="editor.html" aria-current="page">Éditeur</a>
+    <a href="aide.html">Référence GABC</a>
+    <a href="faq.html">FAQ</a>
+    <a href="https://github.com/Eclouf/GABC-Tools-Web" target="_blank" rel="noopener">GitHub</a>
+  </nav>
 </header>
 
-<div class="beta-banner">Version bêta β — l'éditeur en ligne est en cours de développement : vos fichiers restent sur votre machine, mais des bugs sont possibles.</div>
+<div class="beta-banner" id="beta-banner">
+  <span>Version bêta β — l'éditeur en ligne est en cours de développement : vos fichiers restent sur votre machine, mais des bugs sont possibles.</span>
+  <button class="icon-btn" id="beta-close" title="Masquer ce bandeau" aria-label="Masquer le bandeau bêta">✕</button>
+</div>
 
-<div class="ed-toolbar">
+<div class="ed-toolbar" id="ed-toolbar">
   <button class="btn" id="btn-new" title="Nouveau fichier .gabc">Nouveau</button>
-  <button class="btn" id="btn-open" title="Ouvrir un fichier .gabc/.tex">Ouvrir…</button>
-  <button class="btn" id="btn-opendir" title="Ouvrir un dossier de partitions">Dossier…</button>
+  <button class="btn" id="btn-open" title="Ouvrir un fichier .gabc/.tex (Ctrl+O)">Ouvrir…</button>
   <div class="gb-search" id="gb-search">
     <input type="text" id="gb-input" autocomplete="off" spellcheck="false"
            placeholder="GregoBase : chercher…"
+           role="combobox" aria-autocomplete="list" aria-expanded="false"
+           aria-controls="gb-list" aria-label="Chercher une partition dans GregoBase"
            title="Recherche dans la base GregoBase — sélectionnez une partition pour l'ouvrir">
-    <div class="gb-results" id="gb-results" style="display:none"></div>
+    <div class="gb-results" id="gb-results" hidden>
+      <div id="gb-list" role="listbox" aria-label="Partitions GregoBase"></div>
+      <label class="gb-foot" id="gb-foot" title="Coché : la partition est insérée à la position du curseur (sans son en-tête si le document en a déjà un). Raccourci : Maj+Entrée ou Maj+clic.">
+        <input type="checkbox" id="gb-insert"> Insérer au curseur <span class="gb-key">(Maj+Entrée)</span>
+      </label>
+    </div>
   </div>
   <span class="spacer"></span>
-  <button class="btn" id="btn-clean" title="Nettoyer le GABC (CleanGABC)">Nettoyer</button>
-  <button class="btn" id="btn-preview" title="Afficher/masquer l'aperçu du score">Aperçu</button>
-  <button class="btn" id="btn-symbols" title="Palette de symboles GABC">Symboles</button>
-  <label for="style-select">Style :</label>
-  <select id="style-select">
-    <option value="gabc-classic">Classique</option>
-    <option value="gabc-vscodedark">VS Code Dark+</option>
-    <option value="gabc-monokai">Monokai</option>
-    <option value="gabc-solarized">Solarized Dark</option>
-  </select>
+  <button class="btn tb-secondary" id="btn-header" title="En-tête du document : champs, modèle d'en-tête">En-tête…</button>
+  <button class="btn tb-secondary" id="btn-clean" title="Nettoyer le GABC : en-tête selon le modèle, puis corps de la partition">Nettoyer</button>
+  <button class="btn tb-desktop" id="btn-preview" aria-pressed="false" title="Afficher/masquer l'aperçu du score">Aperçu</button>
+  <button class="btn tb-desktop" id="btn-symbols" aria-pressed="false" title="Palette de symboles GABC">Symboles</button>
+  <span class="tb-secondary tb-style">
+    <label for="style-select">Style :</label>
+    <select id="style-select">
+      <option value="gabc-classic">Classique</option>
+      <option value="gabc-vscodedark">VS Code Dark+</option>
+      <option value="gabc-monokai">Monokai</option>
+      <option value="gabc-solarized">Solarized Dark</option>
+    </select>
+  </span>
   <span class="spacer"></span>
-  <button class="btn" id="btn-json" title="Importer/exporter le JSON de paramètres (Typo.json)">JSON…</button>
-  <button class="btn primary" id="btn-save" title="Enregistrer le fichier">Enregistrer</button>
+  <button class="btn tb-secondary" id="btn-json" title="Paramètres de l'aperçu en JSON : modifier, importer ou exporter un Typo.json">JSON…</button>
+  <div class="tb-more">
+    <button class="btn" id="btn-more" aria-haspopup="true" aria-expanded="false" aria-controls="tb-menu" aria-label="Plus d'actions" title="Plus d'actions">⋯</button>
+    <div class="tb-menu" id="tb-menu" hidden></div>
+  </div>
+  <button class="btn primary" id="btn-save" title="Enregistrer le fichier (Ctrl+S)">Enregistrer</button>
+</div>
+
+<div class="ed-tabs" id="ed-tabs" role="tablist" aria-label="Panneau affiché">
+  <button role="tab" id="tab-code" data-view="code" aria-controls="editor-pane" aria-selected="true">Code</button>
+  <button role="tab" id="tab-preview" data-view="preview" aria-controls="preview-pane" aria-selected="false">Aperçu</button>
+  <button role="tab" id="tab-symbols" data-view="symbols" aria-controls="palette" aria-selected="false">Symboles</button>
 </div>
 
 <div class="ed-body">
 
   <!-- Palette de symboles -->
-  <aside class="palette" id="palette">
+  <aside class="palette" id="palette" aria-label="Palette de symboles GABC">
     <div class="pal-head">
-      <div class="pal-title">Symboles GABC</div>
+      <h2 class="pal-title">Symboles GABC</h2>
       <input type="text" class="neume-input" id="neume-input"
-             placeholder="Notes du neume (a–m)"
-             title="Lettres de notes (a a m) utilisées par les neumes complexes : remplies automatiquement depuis le curseur, modifiables.">
+             placeholder="Notes du neume (a–m)" aria-label="Notes du neume (lettres a à m)"
+             title="Lettres de notes (a à m) utilisées par les neumes complexes : remplies automatiquement depuis le curseur, modifiables.">
     </div>
     <div class="pal-scroll" id="pal-sections"></div>
     <div class="pal-help">
-      <button class="btn small" id="btn-help" style="width:100%">Aide symboles</button>
-      <a class="btn small" href="aide.html" target="_blank" rel="noopener"
-         style="width:100%;display:block;text-align:center;margin-top:6px">Référence complète ↗</a>
+      <button class="btn small" id="btn-help">Aide symboles</button>
+      <a class="btn small" href="aide.html" target="_blank" rel="noopener">Référence complète ↗</a>
     </div>
   </aside>
 
   <!-- Editeur -->
-  <div class="editor-pane">
+  <div class="editor-pane" id="editor-pane">
     <div class="cm-editor-host" id="editor-host"></div>
   </div>
 
   <!-- Apercu + parametres -->
-  <aside class="preview-pane" id="preview-pane">
-    <div class="preview-resizer" id="preview-resizer" title="Glisser pour redimensionner"></div>
+  <aside class="preview-pane" id="preview-pane" aria-label="Aperçu du score">
+    <div class="preview-resizer" id="preview-resizer" role="separator" tabindex="0"
+         aria-orientation="vertical" aria-controls="preview-pane"
+         aria-label="Largeur de l'aperçu" aria-valuemin="220" aria-valuemax="900"
+         title="Glisser (ou flèches gauche/droite) pour redimensionner"></div>
     <div class="preview-head">
-      <span class="title">Aperçu en direct</span>
-      <button class="btn small" id="btn-params" title="Paramètres de l'aperçu">Paramètres…</button>
-      <button class="icon-btn" id="btn-preview-close" title="Masquer l'aperçu">✕</button>
+      <h2 class="title">Aperçu en direct</h2>
+      <button class="btn small" id="btn-params" aria-expanded="false" aria-controls="params-pane" title="Paramètres de l'aperçu">Paramètres…</button>
+      <button class="icon-btn" id="btn-preview-close" title="Masquer l'aperçu" aria-label="Masquer l'aperçu">✕</button>
     </div>
     <div class="preview-export">
       <label for="preview-width" title="Largeur de composition du score">Largeur :</label>
@@ -103,18 +137,23 @@
 </div>
 
 <footer class="ed-status">
-  <span id="status-msg">Prêt</span>
-  <span class="spacer" style="flex:1"></span>
+  <span id="status-msg" role="status" aria-live="polite">Prêt</span>
+  <span class="spacer"></span>
+  <span id="status-limited" class="limited" hidden
+        title="Ce navigateur ne peut pas écrire sur le disque : les fichiers sont téléchargés. Pour enregistrer en place et ouvrir un dossier, utilisez Chrome ou Edge sur ordinateur.">Mode limité</span>
+  <span id="status-params"></span>
   <span id="status-file"></span>
   <span id="status-mod" class="dirty"></span>
 </footer>
 
+<div class="toast-host" id="toast-host" aria-hidden="true"></div>
+
 <!-- Modale d'aide symboles -->
-<div class="modal-overlay" id="help-modal" style="display:none">
-  <div class="modal" style="width:min(720px,92vw)">
-    <h3>Aide — Symboles GABC</h3>
-    <div class="modal-body" style="max-height:65vh;overflow:auto">
-      <p style="color:var(--text-dim);font-size:12px">
+<dialog class="modal-dlg" id="help-modal" aria-labelledby="help-title">
+  <div class="modal modal-wide">
+    <h2 id="help-title">Aide — Symboles GABC</h2>
+    <div class="modal-body modal-scroll">
+      <p class="modal-note">
         Référence des symboles GABC utilisables dans la partition.
         Les icônes sont des rendus vectoriels (TexSurge).
       </p>
@@ -124,12 +163,12 @@
       <button class="btn" id="help-close">Fermer</button>
     </div>
   </div>
-</div>
+</dialog>
 
 <!-- Modale generique (saisie / choix) pour le nettoyage GABC et JSON -->
-<div class="modal-overlay" id="prompt-modal" style="display:none">
+<dialog class="modal-dlg" id="prompt-modal" aria-labelledby="prompt-title" aria-describedby="prompt-body">
   <div class="modal">
-    <h3 id="prompt-title">Information requise</h3>
+    <h2 id="prompt-title">Information requise</h2>
     <div class="modal-body" id="prompt-body"></div>
     <div id="prompt-input-zone"></div>
     <div class="modal-actions">
@@ -137,20 +176,106 @@
       <button class="btn primary" id="prompt-ok">OK</button>
     </div>
   </div>
-</div>
+</dialog>
 
-<!-- Import JSON (input file cache) -->
-<input type="file" id="file-input" accept=".gabc,.tex,.json" style="display:none">
-<input type="file" id="dir-input" webkitdirectory style="display:none">
+<!-- En-tete du document (port du panneau En-tete du bureau) -->
+<dialog class="modal-dlg" id="header-modal" aria-labelledby="header-title">
+  <div class="modal modal-wide hdr-modal">
+    <h2 id="header-title">En-tête du document</h2>
+    <div class="modal-body">
+      <div class="hdr-tools">
+        <label for="hdr-template">Modèle</label>
+        <select id="hdr-template" title="Modèle appliqué par « Appliquer » et par « Nettoyer » : automatique (selon l'office-part du document) ou un modèle précis"></select>
+        <button class="btn small primary" id="hdr-apply" title="Réécrit l'en-tête selon le modèle. Le corps de la partition n'est pas touché ; Ctrl+Z dans l'éditeur annule.">Appliquer le modèle</button>
+        <button class="btn small" id="hdr-manage" title="Créer, modifier, importer ou exporter les modèles d'en-tête">Modèles…</button>
+      </div>
+      <p class="hdr-message" id="hdr-message" role="status" hidden></p>
+      <div class="hdr-fields" id="hdr-fields"></div>
+      <div class="hdr-add">
+        <input type="text" id="hdr-add-key" list="hdr-keys" autocomplete="off" spellcheck="false"
+               placeholder="Clé : occasion, author…" aria-label="Clé du champ à ajouter">
+        <button class="btn small" id="hdr-add">Ajouter le champ</button>
+      </div>
+      <p class="modal-note">Modifier une valeur réécrit seulement sa ligne ; Ctrl+Z dans l'éditeur annule. Une valeur sur plusieurs lignes (<code>;;</code>) se modifie dans le texte.</p>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="hdr-close">Fermer</button>
+    </div>
+  </div>
+</dialog>
 
-<script src="assets/vendor/texsurge.min.js?v=23"></script>
+<!-- Modeles d'en-tete (port de l'onglet En-tetes des Parametres du bureau) -->
+<dialog class="modal-dlg" id="tpl-modal" aria-labelledby="tpl-title">
+  <div class="modal modal-wide tpl-modal">
+    <h2 id="tpl-title">Modèles d'en-tête</h2>
+    <div class="modal-body">
+      <p class="tpl-warn" id="tpl-warn" role="alert" hidden></p>
+      <div class="tpl-bar">
+        <label for="tpl-select">Modèle</label>
+        <select id="tpl-select"></select>
+      </div>
+      <div class="tpl-actions">
+        <button class="btn small" id="tpl-new">Nouveau</button>
+        <button class="btn small" id="tpl-dup">Dupliquer</button>
+        <button class="btn small" id="tpl-rename">Renommer</button>
+        <button class="btn small" id="tpl-delete">Supprimer</button>
+        <button class="btn small" id="tpl-default" title="Modèle utilisé pour un nouveau fichier et quand aucun autre ne s'applique">Par défaut ★</button>
+        <button class="btn small" id="tpl-import" title="Ajouter les modèles d'un fichier JSON (exporté par le site ou par gabc-tools)">Importer…</button>
+        <button class="btn small" id="tpl-export" title="Télécharger ce modèle en JSON (lisible par gabc-tools)">Exporter…</button>
+        <button class="btn small" id="tpl-reset" title="Remet le modèle « Classique » d'origine (les autres modèles ne sont pas touchés)">Rétablir Classique</button>
+      </div>
+      <h3 class="tpl-h">Champs, dans l'ordre de l'en-tête</h3>
+      <div class="tpl-fields" id="tpl-fields"></div>
+      <div class="tpl-row-actions">
+        <button class="btn small" id="tpl-add">Ajouter un champ</button>
+        <button class="btn small" id="tpl-sep">Ajouter une ligne vide</button>
+      </div>
+      <div class="tpl-opts">
+        <label>Champs absents du modèle
+          <select id="tpl-unknown"><option value="keep">Conservés en fin d'en-tête</option><option value="drop">Supprimés</option></select>
+        </label>
+        <label>Commentaires « % »
+          <select id="tpl-comments"><option value="keep">Conservés en fin d'en-tête</option><option value="drop">Supprimés</option></select>
+        </label>
+      </div>
+      <p class="modal-note">
+        <b>Conserver</b> : valeur du fichier, sinon la valeur par défaut. <b>Demander</b> : valeur du fichier, sinon demandée.
+        <b>Forcer</b> : toujours la valeur par défaut. <b>Calculer</b> : règle intégrée (language, mode-differentia, annotation).
+        Variables : <code>{fichier}</code>, <code>{date}</code>, <code>{annee}</code> ou la valeur d'un autre champ (<code>{mode}</code>…).
+        Au plus deux champs « annotation ».
+      </p>
+      <p class="tpl-error" id="tpl-error" role="alert"></p>
+      <h3 class="tpl-h">Aperçu sur un en-tête d'exemple</h3>
+      <pre class="tpl-preview" id="tpl-preview"></pre>
+      <details class="tpl-map">
+        <summary>Modèle selon l'office-part</summary>
+        <p class="modal-note">Modèle appliqué quand aucun modèle n'est imposé, selon l'office-part déjà présent dans le fichier.</p>
+        <div class="tpl-map-grid" id="tpl-map"></div>
+      </details>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="tpl-cancel">Annuler</button>
+      <button class="btn primary" id="tpl-save">Enregistrer</button>
+    </div>
+  </div>
+</dialog>
+
+<datalist id="hdr-keys"></datalist>
+<input type="file" id="tpl-file" accept=".json,application/json" hidden>
+
+<!-- Repli sans File System Access : selecteurs de fichiers caches -->
+<input type="file" id="file-input" accept=".gabc,.tex,.json" hidden>
+
+<script src="assets/vendor/texsurge.min.js?v=24"></script>
 <script src="assets/vendor/codemirror/codemirror.min.js?v=17"></script>
-<script src="assets/js/gabc-mode.js?v=17"></script>
-<script src="assets/js/preview.js?v=24"></script>
-<script src="assets/js/palette-data.js?v=17"></script>
-<script src="assets/js/params-data.js?v=23"></script>
-<script src="assets/js/cleaner.js?v=17"></script>
-<script src="assets/js/gregobase.js?v=20"></script>
-<script src="assets/js/editor.js?v=24"></script>
+<script src="assets/js/gabc-mode.js?v=18"></script>
+<script src="assets/js/preview.js?v=29"></script>
+<script src="assets/js/palette-data.js?v=20"></script>
+<script src="assets/js/params-data.js?v=24"></script>
+<script src="assets/js/textfile.js?v=1"></script>
+<script src="assets/js/gabc-header.js?v=2"></script>
+<script src="assets/js/cleaner.js?v=19"></script>
+<script src="assets/js/gregobase.js?v=22"></script>
+<script src="assets/js/editor.js?v=33"></script>
 </body>
 </html>

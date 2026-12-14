@@ -34,8 +34,8 @@ désormais les valeurs autrefois fixes (`stafflinethickness`,
 
 | GregorioTeX | JSON | TexSurge | Statut |
 |---|---|---|---|
-| `\gresetlinecolor{…}` (bool→ancientRed ou nom parmi ancientRed/ancientBlue/gregoriocolor) | `linecolor` | `staffLineColor` + `neumeLineColor` + `dividerLineColor` | ✅ |
-| — *(pas de commande TeX)* | `divider-color` | `dividerLineColor` (prime sur `linecolor`) | ✅ aperçu seul |
+| `\gresetlinecolor{…}` (bool→ancientRed ou nom parmi ancientRed/ancientBlue/gregoriocolor) | `linecolor` | `staffLineColor` + `neumeLineColor` (les barres restent noires) | ✅ |
+| — *(pas de commande TeX)* | `divider-color` | `dividerLineColor` (seul réglage qui colore les barres) | ✅ aperçu seul |
 | `\definecolor{ancientRed/gregoriocolor/ancientBlue}` *(fixe)* | `initial-color`, `chords-color`, `*-color` (text/annotation/rubric) (noms) | `cssColor()` noms→hex | ✅ |
 
 ### Polices

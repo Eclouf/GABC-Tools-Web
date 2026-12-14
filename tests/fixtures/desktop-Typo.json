@@ -1,0 +1,100 @@
+{
+    "_comment": "Paramètres Typo — Gregorio. Regroupés par catégorie.",
+
+    "layout": {
+        "width": "4.125in",
+        "staffsize": "16",
+        "line-breaking": "optimal",
+        "condensing": "0.3",
+        "min-syllables-lastline": true,
+        "min-notes-lastline": true,
+        "ledger-heuristic": true,
+        "repeat-verse": true
+    },
+
+    "spacing": {
+        "baselineskip": "53pt",
+        "interwordspacetext": "5pt",
+        "intersyllablespacenotes": "7pt",
+        "spacelinestext": "3.48471ex",
+        "spacebeneathtext": "6pt",
+        "maximumspacewithoutdash": "0.5pt",
+        "space-abovestaff": "2",
+        "accidental-space": "1.5",
+        "annotationraise": "-9pt",
+        "braceshift": "-1pt",
+        "inclinatum-leaning": true
+    },
+
+    "staff": {
+        "stafflinethickness": "20",
+        "lineheightexpansion": "variable",
+        "clef": "visible",
+        "eolcustos": "auto",
+        "spacebeforeeolcustos": "0pt"
+    },
+
+    "text": {
+        "lastline-justify": true,
+        "lyriccentering": "vowel",
+        "lyric-tie": "space",
+        "translation-centering": "left",
+        "size": "12pt",
+        "ligatures": "Common, Rare",
+        "firstsyllableinitial-capital": false,
+        "firstword-smallcaps": true,
+        "italic-elision": true
+    },
+
+    "fonts": {
+        "mainfont": "Change-Regular",
+        "bold": "Change-SemiBold",
+        "italic": "Change-RegularItalic",
+        "bolditalic": "Change-SemiBoldItalic",
+        "capsfont": "Change-Regular-AllCaps",
+        "rubrics": "LTCGoudyOldstyleProItalic",
+        "annotation": "BarcelonaITC-Medium",
+        "abovelinestext": "BarcelonaITC-MediumItalic",
+        "annotationsize": "9.5pt"
+    },
+
+    "mode-and-annotation": {
+        "modenumbersystem": "arabic",
+        "annotationby": "bottomline",
+        "versicle": "Gregorio"
+    },
+
+    "colors": {
+        "linecolor": "ancientRed",
+        "chords-color": "ancientBlue",
+        "initial-color": "ancientRed",
+        "text-color": "currentColor",
+        "annotation-color": "",
+        "rubric-color": "",
+        "divider-color": "black"
+    },
+
+    "chords": {
+        "chords": true,
+        "chords-font": "Change-SemiBold",
+        "chords-size": "10.5pt",
+        "chords-visibility": true
+    },
+
+    "initials": {
+        "initial": true,
+        "initial-font": "Clavis Lilia",
+        "initial-size": "42pt",
+        "initial-raise": "0pt",
+        "initialshift": "6pt",
+        "ornated": false,
+        "ornated-font": "LTC Goudy Initials",
+        "ornated-size": "52pt",
+        "ornated-raise": "8.5pt",
+        "ornatedshift": "-0.35mm",
+        "dropcap-lines": true,
+        "dropcap-position": "lastbaseline",
+        "dropcap-anchor": "baseline",
+        "abovelinestextraise": "0pt"
+    }
+}

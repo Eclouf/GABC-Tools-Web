@@ -1,27 +1,38 @@
 /* Port JavaScript de core/cleaner.py (CleanGABC.clean_gabc).
  *
- * Meme chaine de transformations : reconstruction de l'en-tete,
- * regex EXCEPTION, sauts de ligne barres/clefs, euidentifier (EULIST),
- * substitutions SPEC. Les input() Python deviennent des callbacks
- * asynchrones fournis par l'appelant :
- *   ask(question) -> Promise<string>
- *   choose(title, [[cle, libelle], ...]) -> Promise<libelle>
+ * Meme chaine de transformations que le bureau :
+ *   1. en-tete reconstruit par un modele d'en-tete (gabc-header.js) :
+ *      modele choisi selon l'office-part, sinon modele par defaut
+ *      (Classique). Les champs inconnus et les commentaires sont
+ *      conserves, une mode-differentia deja renseignee est gardee ;
+ *   2. corps : regex EXCEPTION, sauts de ligne apres barres et clefs,
+ *      EUOUAE (EULIST), substitutions SPEC.
+ *
+ * Les input() Python deviennent des callbacks asynchrones :
+ *   ask(question)                       -> Promise<string | null>
+ *   choose(titre, [[cle, libelle], ...]) -> Promise<libelle | null>
+ * null (Annuler, Echap) arrete le nettoyage : cleanGabc rejette avec
+ * une erreur CleanCancelled et le texte n'est pas modifie.
+ *
+ * Options : { ligatures: bool (ae -> æ, oe -> œ ; faux par defaut),
+ *             fileName: nom du fichier (variable {fichier}),
+ *             store: modeles (sinon GABCHeader.loadStore()),
+ *             template: nom du modele impose,
+ *             form(questions, contexte, nomModele) -> Promise<{id:
+ *               reponse} | null> : valeurs manquantes demandees
+ *               ensemble (sinon ask/choose une par une),
+ *             onNotes(notes, nomModele) : remarques (annotation en
+ *               trop retiree...) }.
+ *
+ * Differences voulues avec le bureau : « * » (JS) au lieu de « \* »
+ * (TeX) devant une barre (decision D2) ; ligatures facultatives (D3) ;
+ * un saut de ligne est ajoute apres CHAQUE barre ou clef qui n'en a
+ * pas, et non selon la seule premiere occurrence.
  */
 (function () {
   'use strict';
 
-  var OFFICE = [[1,"Alleluia"],[2,"Antiphona"],[3,"Canticum"],[4,"Communio"],[5,"Graduale"],[6,"Hymnus"],[7,"Improperia"],[8,"Introitus"],[9,"Kyriale"],[10,"Offertorium"],[11,"Toni Communes"],[12,"Prosa"],[13,"Praefationes"],[14,"Psalmus"],[15,"Responsorium breve"],[16,"Responsorium"],[17,"Rhythmus"],[18,"Sequentia"],[19,"Supplicatio"],[20,"Tropa"],[21,"Tractus"],[22,"Varia"]];
-  var ANT = [[0,"Ant."],[1,"1. Ant."],[2,"2. Ant."],[3,"3. Ant."],[4,"4. Ant."],[5,"5. Ant."],[6,"6. Ant."],[7,"7. Ant."],[8,"8. Ant."],[9,"9. Ant."],[10,"Ad Bened."],[11,"Ant. Bened."],[12,"Ad Magnif."],[13,"Ant. Magnif."],[14,"Alia"]];
-  var REP = [[0,"Resp."],[1,"1. Resp."],[2,"2. Resp."],[3,"3. Resp."],[4,"4. Resp."],[5,"5. Resp"],[6,"6. Resp."],[7,"7. Resp."],[8,"8. Resp."],[9,"9. Resp."]];
-  var ANO = {
-    "Alleluia":"Alle.","Canticum":"Cant.","Communio":"Comm.",
-    "Graduale":"Grad.","Hymnus":"Hymn.","Improperia":"Impro.",
-    "Introitus":"Intr.","Kyriale":"","Offertorium":"Offert.",
-    "Toni Communes":"","Prosa":"","Praefationes":"","Psalmus":"",
-    "Responsorium breve":"R. br.","Responsorium":"Resp.",
-    "Rhythmus":"","Sequentia":"Seq.","Supplicatio":"","Tropa":"",
-    "Tractus":"Trac.","Varia":""
-  };
+  var H = window.GABCHeader;
 
   // [regex source, remplacement] — ordre = ordre d'application.
   // Les remplacements utilisent la syntaxe JS ($1) ; les \n sont des
@@ -55,8 +66,12 @@
     ["&r/", "<sp>r.</sp>/"], ["&a/", "<sp>a.</sp>/"],
     ["&ps", "<sp>ps.</sp>"], ["&tp", "<sp>tp.</sp>"],
     ["&ij", "<sp>ij.</sp>"], ["&iij", "<sp>iij.</sp>"],
-    ["ae", "æ"], ["oe", "œ"], ["aé", "ǽ"], ["oé", "œ́"],
   ];
+
+  // Ligatures appliquees seulement si l'option est active (decision
+  // D3) : sinon « Raphael », « Israel », « poeta » seraient alteres.
+  // Le bureau les applique toujours.
+  var LIGATURES = [["ae", "æ"], ["oe", "œ"], ["aé", "ǽ"], ["oé", "œ́"]];
 
   var EULIST = {
     "1Dd": "E(h) u(h) <i>o(g) u</i>(f) <b>a</b>(gh) e.(gvFED.)",
@@ -98,10 +113,10 @@
     "0d": "E(g) u(g) o(g) <i>u</i>(d) <b>a</b>(f) e.(ed..)",
   };
 
-  function pySub(pattern, repl, str, flags) {
-    // re.sub Python -> String.replace JS : toutes les occurrences,
-    // IGNORECASE+MULTILINE -> 'gim'.
-    return str.replace(new RegExp(pattern, flags || 'gim'), repl);
+  function pySub(pattern, repl, str) {
+    // re.sub(..., flags=re.MULTILINE) Python -> 'gm' : toutes les
+    // occurrences, casse respectee (comme le bureau, decision D1).
+    return str.replace(new RegExp(pattern, 'gm'), repl);
   }
 
   function findAll(pattern, str) {
@@ -114,152 +129,112 @@
     return out;
   }
 
-  function search(pattern, str) {
-    // Comme re.search + .group(1) : null si pas de match, sinon le
-    // groupe 1 — meme s'il est vide ('' compte comme « present »,
-    // comme le Match truthy Python).
-    var m = new RegExp(pattern).exec(str);
-    if (!m) return null;
-    return m.length > 1 && m[1] !== undefined ? m[1] : m[0];
-  }
-
   function euidentifier(after, euText, mode, diff) {
     var final = findAll("\\(([^\\(\\)]*)\\)\\s+\\(::\\)", after);
-    var euid = (mode + diff + (final.length ? final[final.length - 1][0] : ''))
+    // Pas de note finale avant (::) : EUOUAE laisse tel quel (bureau).
+    if (!final.length) return after;
+    var euid = (mode + diff + final[final.length - 1][0])
       .replace(/ /g, '').replace(/\./g, '');
-    if (EULIST[euid]) {
-      euid = EULIST[euid] + ' (::)';
-    }
+    if (EULIST[euid]) euid = EULIST[euid] + ' (::)';
     return after.split(euText).join(euid);
+  }
+
+  // Ajoute `sep` apres chaque occurrence de `token` qui n'est pas deja
+  // suivie d'un saut de ligne.
+  function breakAfter(text, token, sep) {
+    var parts = text.split(token);
+    for (var i = 0; i < parts.length - 1; i++) {
+      if (parts[i + 1].charAt(0) !== '\n') parts[i] += token + sep;
+      else parts[i] += token;
+    }
+    return parts.join('');
+  }
+
+  function CleanCancelled() {
+    var e = new Error('Nettoyage annulé');
+    e.name = 'CleanCancelled';
+    return e;
+  }
+
+  /* Regles du corps (normalize_body du bureau). */
+  function normalizeBody(after, mode, diff, options) {
+    EXCEPTION.forEach(function (pair) {
+      after = pySub(pair[0], pair[1], after);
+    });
+    ['(;)', '(:)', '(::)', '(,)', '(;3)', '(;4)', '(;6)'].forEach(function (ch) {
+      after = breakAfter(after, ch, '\n');
+    });
+    ['(c1)', '(c2)', '(c3)', '(c4)', '(f3)', '(f4)', '(cb3)', '(c2@c4)']
+      .forEach(function (ch) { after = breakAfter(after, ch, '\n\n'); });
+
+    var eu = /#eu#/.exec(after);
+    if (eu) after = euidentifier(after, eu[0], mode, diff);
+
+    var spec = (options && options.ligatures) ? SPEC.concat(LIGATURES) : SPEC;
+    spec.forEach(function (pair) {
+      after = after.split(pair[0]).join(pair[1]);
+    });
+    return after;
   }
 
   /* ---------- Fonction principale ------------------------------- */
 
-  // content : texte .gabc complet. ask/choose : prompts modaux.
-  // Retourne Promise<string> (nouveau contenu) ou null si '%%' absent.
-  async function cleanGabc(content, ask, choose) {
-    var pos = content.indexOf('%%');
-    if (pos === -1) return null;
-    var before = content.slice(0, pos + 2);
-    var after = content.slice(pos + 2);
+  // Retourne Promise<string> (nouveau contenu), ou null si '%%' absent.
+  // Rejette avec CleanCancelled si une question est annulee.
+  async function cleanGabc(content, ask, choose, options) {
+    options = options || {};
+    var parts = H.splitGabc(content);
+    if (!parts) return null;
+    var header = H.parseHeader(parts[0]);
+    var after = parts[1].slice(2);
 
-    var lAnno = findAll("annotation:\\s*(.*?);", before);
-    var name = search("name:\\s*(.*?);", before);
-    var date = search("date:\\s*(.*?);", before);
-    var book = search("book:\\s*(.*?);", before);
-    var lang = search("language:\\s*(.*?);", before);
-    var offi = search("office-part:\\s*(.*?);", before);
-    var mode = search("mode:\\s*(.*?);", before);
-    var diff = search("mode-differentia:\\s*(.*?);", before);
-    var comm = search("commentary:\\s*(.*?);", before);
+    var store = options.store || H.loadStore();
+    var tpl = store.select(header, options.template);
 
-    if (name === null) name = await ask('Nom de la partition :');
-    if (date === null) date = await ask('Date :');
-    if (book === null) book = await ask('Livre :');
-
-    if (lang !== null) {
-      lang = lang.replace(/\w\S*/g, function (w) {
-        return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
-      });
-    } else {
-      lang = 'Latin';
-    }
-
-    if (offi !== null) {
-      // office-part present : le Python demande quand meme la
-      // mode-differentia.
-      diff = await ask('Mode-differentia :');
-    } else {
-      offi = await choose('Type de partie (office-part)', OFFICE);
-      if (offi === 'Antiphona' && diff === null) {
-        diff = await ask('Mode-differentia :');
-      } else {
-        diff = '';
-      }
-    }
-
-    if (mode === null) mode = await ask('Mode :');
-    if (comm === null) comm = await ask('Commentary :');
-
-    var anno1, anno2;
-    if (lAnno.length) {
-      anno1 = lAnno[0][0];
-      if (offi === 'Kyriale') {
-        anno1 = '~';
-        anno2 = mode + '.';
-      }
-      if (lAnno.length > 1) {
-        anno2 = (lAnno[1][0] !== mode + '. ' + diff)
-          ? lAnno[1][0]
-          : mode + '. ' + diff;
-      } else {
-        anno2 = mode + '. ' + diff;
-      }
-    } else {
-      if (offi === 'Antiphona') {
-        anno1 = await choose('Type d\'antienne', ANT);
-        anno2 = mode + '. ' + diff;
-      } else if (offi === 'Responsorium') {
-        anno1 = await choose('Type de répons', REP);
-        anno2 = mode + '.';
-      } else if (Object.prototype.hasOwnProperty.call(ANO, offi)) {
-        anno1 = ANO[offi];
-        anno2 = diff ? mode + '. ' + diff : mode + '.';
-      } else {
-        anno1 = '';
-        anno2 = '';
-      }
-    }
-
-    before = 'name: ' + name + ';\n' +
-      'date: ' + date + ';\n\n' +
-      'book: ' + book + ';\n' +
-      'language: ' + lang + ';\n\n' +
-      'office-part: ' + offi + ';\n' +
-      'annotation:' + anno1 + ';\n' +
-      'annotation:' + anno2 + ';\n' +
-      'mode:' + mode + ';\n' +
-      'mode-differentia:' + diff + ';\n' +
-      'commentary: ' + comm + ';\n\n' +
-      '%%';
-
-    EXCEPTION.forEach(function (pair) {
-      after = pySub(pair[0], pair[1], after);
-    });
-
-    ['(;)', '(:)', '(::)', '(,)', '(;3)', '(;4)', '(;6)'].forEach(function (ch) {
-      if (after.indexOf(ch) >= 0) {
-        var idx = after.indexOf(ch);
-        var rest = after.slice(idx + ch.length);
-        after = after.split(ch).join(
-          rest.startsWith('\n') ? ch : ch + '\n');
-      }
-    });
-
-    ['(c1)', '(c2)', '(c3)', '(c4)', '(f3)', '(f4)', '(cb3)', '(c2@c4)']
-      .forEach(function (ch) {
-        if (after.indexOf(ch) >= 0) {
-          var idx = after.indexOf(ch);
-          var rest = after.slice(idx + ch.length);
-          after = after.split(ch).join(
-            rest.startsWith('\n') ? ch : ch + '\n\n');
+    // Questions du modele -> dialogues de l'editeur.
+    async function askField(key, label, choices) {
+      var answer;
+      if (choices) {
+        var table = Object.keys(choices)
+          .sort(function (a, b) { return a - b; })
+          .map(function (k) { return [Number(k), choices[k]]; });
+        answer = await choose(label, table);
+        if (answer === null || answer === undefined || answer === '') {
+          throw CleanCancelled();
         }
-      });
-
-    var eu = /#eu#/.exec(after);
-    if (eu) {
-      after = euidentifier(after, eu[0], mode, diff);
+      } else {
+        answer = await ask(label);
+        if (answer === null || answer === undefined) throw CleanCancelled();
+      }
+      return String(answer);
     }
 
-    SPEC.forEach(function (pair) {
-      after = after.split(pair[0]).join(pair[1]);
-    });
-
-    return before + after;
+    var context = H.defaultContext(options.fileName);
+    var result;
+    if (options.form) {
+      // Formulaire groupe : toutes les valeurs manquantes d'un coup.
+      try {
+        result = await H.resolveWithForm(tpl, header, function (questions, ctx) {
+          return options.form(questions, ctx, tpl.name);
+        }, context);
+      } catch (e) {
+        if (H.isCancel(e)) throw CleanCancelled();
+        throw e;
+      }
+    } else {
+      result = await H.applyTemplate(tpl, header, askField, context);
+    }
+    if (options.onNotes && result.notes.length) options.onNotes(result.notes, tpl.name);
+    var mode = result.value('mode');
+    var diff = result.value('mode-differentia');
+    after = normalizeBody(after, mode, diff, options);
+    return result.text + '%%' + after;
   }
 
   window.GABCCleaner = {
     cleanGabc: cleanGabc,
-    OFFICE: OFFICE, ANT: ANT, REP: REP, ANO: ANO, EULIST: EULIST
+    normalizeBody: normalizeBody,
+    isCancel: function (e) { return !!e && e.name === 'CleanCancelled'; },
+    EULIST: EULIST
   };
 })();

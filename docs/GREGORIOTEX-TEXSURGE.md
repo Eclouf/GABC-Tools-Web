@@ -35,7 +35,7 @@ Source : `GregorioRef.pdf` v4.2.0 (référence officielle GregorioTeX).
 
 | GregorioTeX | TexSurge | Statut |
 |---|---|---|
-| `\gresetlinecolor{#1}` | `staffLineColor` + `neumeLineColor` + `dividerLineColor` (JSON `linecolor`) | ✅ |
+| `\gresetlinecolor{#1}` | `staffLineColor` + `neumeLineColor` (les barres restent noires) (JSON `linecolor`) | ✅ |
 | `\gresetlines{#1}` | `staffLineCount` + `score.staffLineCount` (JSON `stafflines`) | ✅ |
 | `\gresetlinesbehindalteration` | — | ❌ |
 | `\gresetlinesbehindpunctumcavum` | `negativeFillColor` (concept proche : comblement des cavum) | 🔶 |

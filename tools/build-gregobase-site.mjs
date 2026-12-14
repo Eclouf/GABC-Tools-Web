@@ -7,7 +7,7 @@
  *     download.php?id=N&format=gabc&elem=1
  *
  * Les shards sont compresses (~3x) et regroupes : ~105 fichiers
- * (~19 Mo) au lieu de ~21 000 .gabc (~57 Mo). Le navigateur les
+ * (~5 Mo) au lieu de ~21 000 .gabc (~57 Mo). Le navigateur les
  * decompresse via DecompressionStream('gzip') — voir gregobase.js.
  * SHARD_SIZE doit rester identique dans gregobase.js.
  *
@@ -17,11 +17,17 @@
  * PAS commites — voir .gitignore.
  *
  * Usage : node tools/build-gregobase-site.mjs <dump.sql> [txt.php]
+ *
+ * Garde-fou : le script echoue (code 1) si le dump donne moins de
+ * GREGOBASE_MIN_CHANTS chants indexes (15000 par defaut) ou si moins
+ * de 95 % des chants indexes ont un .gabc : un dump vide ou tronque
+ * ne doit pas etre deploye.
  */
 import { readFileSync, writeFileSync, mkdirSync, rmSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import { tableSection as section, tuples, unquote } from './gregobase-sql.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const sqlPath = process.argv[2];
@@ -34,65 +40,7 @@ const siteAssets = join(root, 'site', 'assets');
 
 // ---------- lecture du dump ----------
 const sql = readFileSync(sqlPath, 'utf8');
-
-// Extrait la section VALUES d'une table : du premier INSERT au
-// CREATE TABLE suivant (mysqldump decoupe les gros INSERT en lots).
-function tableSection(table) {
-  const marker = `INSERT INTO \`${table}\``;
-  const start = sql.indexOf(marker);
-  if (start < 0) return '';
-  const end = sql.indexOf('CREATE TABLE', start);
-  return sql.slice(start, end > 0 ? end : sql.length);
-}
-
-// Parse un tuple SQL « (…) » en valeurs decodees (NULL -> null).
-// Gere les chaines '…' avec \' '' \\ \n \r \t et les echappements MySQL.
-function parseTuple(line) {
-  const fields = [];
-  let i = 1, field = '', inStr = false;
-  const n = line.length;
-  while (i < n) {
-    const ch = line[i];
-    if (inStr) {
-      if (ch === '\\') {
-        const nx = line[i + 1];
-        if (nx === 'n') field += '\n';
-        else if (nx === 'r') field += '\r';
-        else if (nx === 't') field += '\t';
-        else if (nx === '0') field += '\0';
-        else if (nx === 'Z') field += '\x1a';
-        else field += nx;              // \' \\ \" \% \b …
-        i += 2; continue;
-      }
-      if (ch === "'") {
-        if (line[i + 1] === "'") { field += "'"; i += 2; continue; }
-        inStr = false; i++; continue;
-      }
-      field += ch; i++; continue;
-    }
-    if (ch === "'") { inStr = true; i++; continue; }
-    if (ch === ',') { fields.push(field.trim()); field = ''; i++; continue; }
-    if (ch === ')') { fields.push(field.trim()); return fields; }
-    field += ch; i++;
-  }
-  fields.push(field.trim());
-  return fields;
-}
-
-const unquote = (v) => {
-  if (v === 'NULL' || v === '') return null;
-  if (v.startsWith("'") && v.endsWith("'")) return v.slice(1, -1);
-  return v;
-};
-
-function tuples(section) {
-  const out = [];
-  for (const line of section.split('\n')) {
-    const t = line.trim();
-    if (t.startsWith('(')) out.push(parseTuple(t));
-  }
-  return out;
-}
+const tableSection = (table) => section(sql, table);
 
 // ---------- table des sources (pour la ligne « book: ») ----------
 const sources = new Map(); // id -> { title, year }
@@ -132,9 +80,6 @@ mkdirSync(join(siteAssets, 'data'), { recursive: true });
 const SHARD_SIZE = 200;
 const shardName = (i) => join(gabcDir, String(i).padStart(4, '0') + '.json.gz');
 
-// Nettoie les anciens fichiers generes (.gabc unitaires ou shards).
-for (const f of readdirSync(gabcDir)) rmSync(join(gabcDir, f));
-
 const shards = new Map(); // shardIndex -> {id: gabcText}
 const putShard = (id, text) => {
   const si = Math.floor((id - 1) / SHARD_SIZE);
@@ -142,7 +87,7 @@ const putShard = (id, text) => {
   shards.get(si)[id] = text;
 };
 
-let written = 0, skipped = 0;
+let written = 0, skipped = 0, total = 0;
 for (const f of tuples(tableSection('gregobase_chants'))) {
   const id = parseInt(f[0], 10);
   if (!id) continue;
@@ -151,7 +96,7 @@ for (const f of tuples(tableSection('gregobase_chants'))) {
   const usageLabel = usage[officeKey] || officeKey;
   const version = unquote(f[2]) || '';
   const mode = unquote(f[6]) || '';
-  index.push([id, incipit, usageLabel, version, mode]);
+  total++;
 
   const gabcRaw = unquote(f[11]);
   if (!gabcRaw) { skipped++; continue; }
@@ -196,12 +141,27 @@ for (const f of tuples(tableSection('gregobase_chants'))) {
   if (withVerses && verses) out += '\n' + verses;
 
   putShard(id, out);
+  // Indexe seulement les chants qui ont un .gabc : les autres
+  // apparaissaient dans la recherche sans pouvoir s'ouvrir.
+  index.push([id, incipit, usageLabel, version, mode]);
   written++;
+}
+
+// ---------- garde-fou : dump vide ou tronque ----------
+const MIN_CHANTS = parseInt(process.env.GREGOBASE_MIN_CHANTS || '15000', 10);
+if (written < MIN_CHANTS || written < total * 0.95) {
+  console.error(`Dump GregoBase anormal : ${total} chants, ${written} avec .gabc ` +
+    `(minimum ${MIN_CHANTS}, et 95 % des chants). Rien n'est ecrit.`);
+  process.exit(1);
 }
 
 index.sort((a, b) => a[0] - b[0]);
 const indexPath = join(siteAssets, 'data', 'gregobase-index.json');
 writeFileSync(indexPath, JSON.stringify(index));
+
+// Nettoie les anciens fichiers generes (.gabc unitaires ou shards),
+// seulement apres le garde-fou : un dump anormal laisse l'existant.
+for (const f of readdirSync(gabcDir)) rmSync(join(gabcDir, f));
 
 // Ecrit les shards : JSON {id: texte} puis gzip niveau 9.
 let shardBytes = 0;

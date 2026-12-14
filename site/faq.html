@@ -6,7 +6,18 @@
 <title>FAQ — gabc-tools</title>
 <meta name="description" content="Questions fréquentes sur l'éditeur en ligne gabc-tools : fichiers locaux, exports, polices, paramètres, version bureau.">
 <link rel="icon" type="image/svg+xml" href="assets/img/logo.svg">
-<link rel="stylesheet" href="assets/css/style.css?v=20">
+<link rel="icon" type="image/png" sizes="256x256" href="assets/img/logo-256.png">
+<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+<meta name="theme-color" content="#1e1f24">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="gabc-tools">
+<meta property="og:title" content="FAQ — gabc-tools">
+<meta property="og:description" content="Questions fréquentes sur l'éditeur en ligne gabc-tools : fichiers locaux, exports, polices, paramètres, version bureau.">
+<meta property="og:url" content="https://eclouf.github.io/GABC-Tools-Web/faq.html">
+<meta property="og:image" content="https://eclouf.github.io/GABC-Tools-Web/assets/img/editeur.png">
+<meta property="og:locale" content="fr_FR">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="assets/css/style.css?v=25">
 <style>
   .faq-list { max-width: 780px; margin: 0 auto; }
   .faq-item {
@@ -38,17 +49,16 @@
 </head>
 <body>
 
-<header class="ed-header">
-  <a href="index.html" class="btn small" title="Retour à la présentation">← Accueil</a>
-  <div>
-    <div class="ed-title">FAQ</div>
-    <div class="ed-subtitle">Questions fréquentes sur l'éditeur en ligne</div>
-  </div>
+<header class="site-header">
+  <a class="brand" href="index.html" title="Accueil gabc-tools"><img src="assets/img/logo.svg" alt="" width="26" height="26"><span>gabc-tools</span></a>
+  <h1 class="page-title">FAQ</h1>
   <div class="spacer"></div>
-  <div class="ed-nav">
-    <a class="btn small" href="editor.html">Éditeur</a>
-    <a class="btn small" href="aide.html">Référence GABC</a>
-  </div>
+  <nav class="site-nav" aria-label="Pages du site">
+    <a href="editor.html">Éditeur</a>
+    <a href="aide.html">Référence GABC</a>
+    <a href="faq.html" aria-current="page">FAQ</a>
+    <a href="https://github.com/Eclouf/GABC-Tools-Web" target="_blank" rel="noopener">GitHub</a>
+  </nav>
 </header>
 
 <main class="container">
@@ -108,11 +118,12 @@
       <details class="faq-item">
         <summary>Où sont gérés les paramètres Typo.json ?</summary>
         <div class="faq-body">
-          Le fichier <code>Typo.json</code> est recherché dans le dossier du
-          document ouvert. Le bouton <strong>JSON…</strong> permet de
-          l'importer, l'éditer (tous les paramètres, organisés par sections)
-          et l'exporter. Sans fichier, les valeurs par défaut du projet sont
-          utilisées. Attention : certains paramètres ne concernent que la
+          Les réglages de l'aperçu sont mémorisés dans votre navigateur :
+          aucun fichier n'est lu ni écrit à côté des partitions. Le bouton
+          <strong>JSON…</strong> permet d'éditer tous les paramètres
+          (organisés par sections), d'importer un <code>Typo.json</code>
+          de la version bureau, de l'exporter, ou de revenir aux valeurs par
+          défaut du projet. Attention : certains paramètres ne concernent que la
           compilation LaTeX bureau — voir <code>docs/SYNTHESE-PARAMETRES.md</code>
           pour le détail.
         </div>

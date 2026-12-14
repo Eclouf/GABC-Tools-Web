@@ -66,10 +66,25 @@
     gregoriocolor: '#c82823'
   };
 
+  // Formes de couleur acceptees. La valeur finit dans le <style> du SVG
+  // insere par innerHTML : tout le reste est refuse (pas de guillemet,
+  // de < > ; { } : un Typo.json piege ne doit pas injecter de HTML).
+  var COLOR_FORMS = [
+    /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i,
+    /^(?:rgb|hsl)a?\([0-9a-z.\s,%\/+\-]*\)$/i,
+    /^[a-z]+$/i
+  ];
+
   function cssColor(v) {
     if (v === true) return NAMED_COLORS.ancientRed;
-    if (typeof v !== 'string' || !v) return null;
-    return NAMED_COLORS[v] || (/^(#|rgb|hsl|[a-zA-Z]+$)/.test(v) ? v : null);
+    if (typeof v !== 'string') return null;
+    v = v.trim();
+    if (!v) return null;
+    if (NAMED_COLORS[v]) return NAMED_COLORS[v];
+    for (var i = 0; i < COLOR_FORMS.length; i++) {
+      if (COLOR_FORMS[i].test(v)) return v;
+    }
+    return null;
   }
 
   function ptToPx(v) {
@@ -118,8 +133,15 @@
     '-Bold', '-Light', '-Ext', '-Roman'
   ];
 
+  // Nom de police accepte : lettres (accents compris), chiffres, espace,
+  // . _ + -. Le nom finit entre '…' dans le <style> du SVG : un nom
+  // contenant ' " < > ; etc. (Typo.json piege) est ignore, et la police
+  // par defaut s'applique.
+  var FONT_NAME_RE = /^[\p{L}\p{N} ._+\-]+$/u;
+
   function fontCandidates(texName) {
     if (!texName || typeof texName !== 'string') return [];
+    if (!FONT_NAME_RE.test(texName.trim())) return [];
     var base = texName.trim();
     var stripped = true;
     while (stripped) {
@@ -156,9 +178,7 @@
     __googleFontPending = true;
     var link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = 'https://fonts.googleapis.com/css2?family=' +
-      encodeURIComponent(family).replace(/%20/g, '+') +
-      ':wght@400;700&display=swap';
+    link.href = googleFontCssUrl(family);
     document.head.appendChild(link);
   }
 
@@ -433,10 +453,12 @@
         lcParam = true;
       }
     }
+    // Les barres de division ne suivent pas linecolor : elles restent
+    // noires (couleur du texte), sauf divider-color ci-dessous.
     if (lcParam) {
       var lc = cssColor(lcParam);
       if (lc) {
-        ctxt.staffLineColor = ctxt.neumeLineColor = ctxt.dividerLineColor = lc;
+        ctxt.staffLineColor = ctxt.neumeLineColor = lc;
         used.linecolor = lc;
       }
     }
@@ -941,27 +963,49 @@
 
   /* ---------- Rendu du score complet dans un element hote ------- */
 
-  var __renderSeq = 0;
   var __lastParams = null;
 
   /* Largeur de composition du score dans l'apercu :
    *  - « auto »   : la largeur du panneau (comportement historique) ;
    *  - « fixed »  : la valeur « width » du JSON (ex. "4.125in"),
    *    comme la largeur fixe du PDF compose par GregorioTeX.
-   * Persistee en localStorage. */
+   * Persistee en localStorage sous sa propre cle : 'gabc-preview-width'
+   * est la largeur du volet en px (editor.js) ; les deux reglages
+   * partageaient autrefois cette cle et s'effacaient l'un l'autre. */
+  var WIDTH_MODE_KEY = 'gabc-preview-width-mode';
   var __widthMode = 'auto';
   try {
-    __widthMode = localStorage.getItem('gabc-preview-width') || 'auto';
+    var storedMode = localStorage.getItem(WIDTH_MODE_KEY);
+    if (storedMode === null &&
+        localStorage.getItem('gabc-preview-width') === 'fixed') {
+      storedMode = 'fixed'; // ancien emplacement du reglage
+    }
+    __widthMode = (storedMode === 'fixed') ? 'fixed' : 'auto';
   } catch (e) {}
+  // Haut et hauteur de chaque systeme dans le repere du SVG. TexSurge
+  // place la ligne a bounds.y (origine de la portee) ; notationBounds
+  // est relatif a cette origine et couvre neumes, texte et paroles.
+  function lineExtents(score) {
+    var out = [];
+    (score.lines || []).forEach(function (l) {
+      var b = l && l.bounds, nb = l && l.notationBounds;
+      if (!b || !nb || !(nb.height > 0)) return;
+      out.push({ y: b.y + nb.y, h: nb.height });
+    });
+    return out.length ? out : null;
+  }
+
   function setWidthMode(mode) {
     __widthMode = (mode === 'fixed') ? 'fixed' : 'auto';
-    try { localStorage.setItem('gabc-preview-width', __widthMode); }
+    try { localStorage.setItem(WIDTH_MODE_KEY, __widthMode); }
     catch (e) {}
   }
   function widthMode() { return __widthMode; }
 
-  function renderGabc(src, params, host, done) {
+  // opts.width : largeur de composition imposee (export hors ecran).
+  function renderGabc(src, params, host, done, opts) {
     host = host || document.getElementById('chant');
+    opts = opts || {};
     __lastParams = params || null;
     var finished = false;
     function fin() {
@@ -980,7 +1024,10 @@
       fin();
       return;
     }
-    var seq = ++__renderSeq;
+    // Sequence propre a chaque hote : un rendu d'export hors ecran
+    // n'annule pas celui de l'apercu, et inversement.
+    var seq = host.__gabcSeq = (host.__gabcSeq || 0) + 1;
+    host.__gabcLines = null;
     var usedParams = {};
     try {
       var ctxt = makeContext();
@@ -1019,13 +1066,18 @@
       // Largeur de composition : panneau (auto) ou « width » du
       // JSON (fixed), converti en px comme les autres dimensions.
       var lineWidth = host.clientWidth || 600;
-      if (__widthMode === 'fixed' && params && params['width']) {
+      if (opts.width > 0) {
+        lineWidth = opts.width;
+      } else if (__widthMode === 'fixed' && params && params['width']) {
         var fixedW = dimToPx(params['width'], basePx);
         if (fixedW && fixedW > 0) lineWidth = fixedW;
       }
       function finishLayout() {
         try {
         host.innerHTML = score.createSvg(ctxt);
+        // Etendue verticale de chaque systeme (coordonnees du SVG) :
+        // la pagination coupe entre deux systemes.
+        host.__gabcLines = lineExtents(score);
         // chords-visibility=false : equivalent TexSurge de
         // \gresetabovelinestext{invisible} — on retire les textes
         // au-dessus de la portee du SVG rendu.
@@ -1052,7 +1104,7 @@
         if (__googleFontPending && document.fonts) {
           __googleFontPending = false;
           var rerender = function () {
-            if (seq === __renderSeq) renderGabc(src, params, host);
+            if (seq === host.__gabcSeq) renderGabc(src, params, host, null, opts);
           };
           if (document.fonts.addEventListener) {
             document.fonts.addEventListener('loadingdone', rerender,
@@ -1066,15 +1118,17 @@
           // affiche le message au lieu de laisser le callback async
           // lever une exception hors du try/catch principal.
           try {
-            host.innerHTML =
-              '<pre>' + String(e && e.stack || e) + '</pre>';
+            var pre = document.createElement('pre');
+            pre.textContent = String(e && e.stack || e);
+            host.innerHTML = '';
+            host.appendChild(pre);
           } catch (e2) { /* hote detruit */ }
           fin();
         }
       }
       function layoutLines() {
         score.layoutChantLines(ctxt, lineWidth, function () {
-          if (seq !== __renderSeq) { fin(); return; }
+          if (seq !== host.__gabcSeq) { fin(); return; }
           if (!pitchCorrected && score.lines && score.lines.length) {
             var si2 = ctxt.staffInterval || 12;
             var changed = false;
@@ -1144,7 +1198,7 @@
         });
       }
       score.performLayoutAsync(ctxt, function () {
-        if (seq !== __renderSeq) { fin(); return; }
+        if (seq !== host.__gabcSeq) { fin(); return; }
         layoutLines();
       });
     } catch (e) {
@@ -1192,67 +1246,39 @@
     return { x: 0, y: 0, w: w, h: h };
   }
 
-  // Produit un document SVG autonome : page de fond blanc (ou
-  // transparente si bg=null) avec le score centre et mis a l'echelle.
-  function buildPageSvg(svgEl, fmtKey, bg) {
-    var fmt = PAGE_FORMATS[fmtKey] || PAGE_FORMATS.auto;
+  // Document SVG autonome du score seul (format « auto ») a sa taille
+  // naturelle, sur fond `bg` (transparent si bg=null). Les formats de
+  // page passent par buildPagedSvgs.
+  function buildPageSvg(svgEl, bg) {
     var box = scoreBox(svgEl);
-    var margin = 48;
-
-    if (!fmt.w) {
-      // Taille auto : score seul, eventuellement sur fond blanc.
-      var vb = box.x + ' ' + box.y + ' ' + box.w + ' ' + box.h;
-      var attrs = 'viewBox="' + vb + '" width="' + Math.round(box.w) +
-        '" height="' + Math.round(box.h) + '"';
-      var inner = new XMLSerializer().serializeToString(svgEl);
-      // Retire les dimensions imposees par TexSurge pour laisser le
-      // viewBox faire foi.
-      inner = inner.replace(/\s(width|height|style)="[^"]*"/g, '');
-      var bgRect = bg
-        ? '<rect x="' + box.x + '" y="' + box.y + '" width="' + box.w +
-          '" height="' + box.h + '" fill="' + bg + '"/>'
-        : '';
-      return '<?xml version="1.0" encoding="UTF-8"?>\n' +
-        '<svg xmlns="' + SVG_NS + '" ' + attrs + '>' + bgRect + inner +
-        '</svg>';
-    }
-
-    // Format de page fixe : le score est scale pour tenir dans la
-    // zone utile (page moins marges) puis centre via x/y du <svg>
-    // niche (viewBox conserve le repere d'origine du score).
-    var pw = fmt.w, ph = fmt.h;
-    var scale = Math.min(
-      (pw - 2 * margin) / box.w,
-      (ph - 2 * margin) / box.h
-    );
-    var dw = box.w * scale, dh = box.h * scale;
-    var nx = (pw - dw) / 2;
-    var ny = (ph - dh) / 2;
-
-    var clone = svgEl.cloneNode(true);
-    clone.removeAttribute('width');
-    clone.removeAttribute('height');
-    clone.removeAttribute('style');
-    clone.setAttribute('x', String(nx));
-    clone.setAttribute('y', String(ny));
-    clone.setAttribute('width', String(dw));
-    clone.setAttribute('height', String(dh));
-    clone.setAttribute('viewBox',
-      box.x + ' ' + box.y + ' ' + box.w + ' ' + box.h);
-    clone.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-
+    var vb = box.x + ' ' + box.y + ' ' + box.w + ' ' + box.h;
+    var attrs = 'viewBox="' + vb + '" width="' + Math.round(box.w) +
+      '" height="' + Math.round(box.h) + '"';
+    var inner = new XMLSerializer().serializeToString(svgEl);
+    // Retire les dimensions imposees par TexSurge pour laisser le
+    // viewBox faire foi : sur la balise <svg> racine SEULEMENT. Les
+    // <rect> (portee, barres, episemes) gardent width/height et les
+    // <tspan> leur style (petites capitales, couleurs).
+    inner = inner.replace(/^<svg\b(?:[^>"']|"[^"]*"|'[^']*')*>/,
+      function (tag) {
+        return tag.replace(/\s(width|height|style)="[^"]*"/g, '');
+      });
+    var bgRect = bg
+      ? '<rect x="' + box.x + '" y="' + box.y + '" width="' + box.w +
+        '" height="' + box.h + '" fill="' + bg + '"/>'
+      : '';
     return '<?xml version="1.0" encoding="UTF-8"?>\n' +
-      '<svg xmlns="' + SVG_NS + '" width="' + pw + '" height="' + ph +
-      '" viewBox="0 0 ' + pw + ' ' + ph + '">' +
-      (bg ? '<rect width="' + pw + '" height="' + ph + '" fill="' + bg + '"/>' : '') +
-      new XMLSerializer().serializeToString(clone) + '</svg>';
+      '<svg xmlns="' + SVG_NS + '" ' + attrs + '>' + bgRect + inner +
+      '</svg>';
   }
 
   // Formats fixes : pagination a taille reelle. Le score n'est jamais
   // reduit : s'il depasse la zone utile (page moins marges), il est
   // decoupe en tuiles — une page par tranche, comme en TeX.
+  var PAGE_MARGIN = 48;
+
   function pageTiles(box, fmt) {
-    var margin = 48;
+    var margin = PAGE_MARGIN;
     var uw = fmt.w - 2 * margin;
     var uh = fmt.h - 2 * margin;
     var cols = Math.max(1, Math.ceil(box.w / uw - 1e-6));
@@ -1270,14 +1296,54 @@
     return pages.length ? pages : null;
   }
 
-  // Un document SVG de page affichant la tuile `tile` (coordonnees score)
-  // a taille reelle, centree dans la zone utile.
-  function buildPagedPageSvg(svgEl, fmt, tile, bg) {
-    var margin = 48;
+  // Pages coupees entre deux systemes (jamais au milieu d'une portee).
+  // lines : [{y, h}] (lineExtents). La coupure passe au milieu de
+  // l'espace entre deux systemes ; on remplit chaque page tant que la
+  // hauteur utile le permet. Sans lignes connues, ou si le score est
+  // plus large que la page, on revient au decoupage en tuiles. Un
+  // systeme plus haut qu'une page est decoupe en tuiles lui aussi.
+  function pageSlices(box, lines, fmt) {
+    var margin = PAGE_MARGIN;
     var uw = fmt.w - 2 * margin;
     var uh = fmt.h - 2 * margin;
+    if (!lines || !lines.length || box.w > uw + 0.5) return pageTiles(box, fmt);
+    var top = box.y, bottom = box.y + box.h;
+    var cuts = [top];
+    for (var i = 1; i < lines.length; i++) {
+      var prevEnd = lines[i - 1].y + lines[i - 1].h;
+      var cut = (prevEnd + lines[i].y) / 2;
+      cut = Math.min(bottom, Math.max(cuts[cuts.length - 1], cut));
+      cuts.push(cut);
+    }
+    cuts.push(bottom);
+    var slices = [];
+    var start = cuts[0];
+    for (var k = 1; k < cuts.length; k++) {
+      if (cuts[k] - start > uh + 1e-6 && cuts[k - 1] > start) {
+        slices.push([start, cuts[k - 1]]);
+        start = cuts[k - 1];
+      }
+    }
+    if (bottom > start) slices.push([start, bottom]);
+    var pages = [];
+    slices.forEach(function (sl) {
+      var part = { x: box.x, y: sl[0], w: box.w, h: sl[1] - sl[0] };
+      if (part.h > uh + 1e-6) {
+        pages = pages.concat(pageTiles(part, fmt) || []);
+      } else if (part.h > 0) {
+        pages.push({ sx: part.x, sy: part.y, sw: part.w, sh: part.h });
+      }
+    });
+    return pages.length ? pages : null;
+  }
+
+  // Un document SVG de page affichant la tuile `tile` (coordonnees score)
+  // a taille reelle, en haut de la zone utile et centree en largeur.
+  function buildPagedPageSvg(svgEl, fmt, tile, bg) {
+    var margin = PAGE_MARGIN;
+    var uw = fmt.w - 2 * margin;
     var nx = margin + (uw - tile.sw) / 2;
-    var ny = margin + (uh - tile.sh) / 2;
+    var ny = margin;
 
     var clone = svgEl.cloneNode(true);
     clone.removeAttribute('width');
@@ -1301,10 +1367,10 @@
   // Pages SVG pour un format fixe (tableau, 1 element si le score tient
   // sur une page). Retourne null pour 'auto' : une seule page taille
   // naturelle, geree par buildPageSvg().
-  function buildPagedSvgs(svgEl, fmtKey, bg) {
+  function buildPagedSvgs(svgEl, fmtKey, bg, lines) {
     var fmt = PAGE_FORMATS[fmtKey];
     if (!fmt || !fmt.w) return null;
-    var tiles = pageTiles(scoreBox(svgEl), fmt);
+    var tiles = pageSlices(scoreBox(svgEl), lines || null, fmt);
     if (!tiles) return null;
     return tiles.map(function (t) { return buildPagedPageSvg(svgEl, fmt, t, bg); });
   }
@@ -1330,53 +1396,138 @@
       'partition';
   }
 
-  // Exporte le score. Formats fixes : une page par fichier a taille
-  // reelle (score-p1.png, score-p2.png…) ; 'auto' : une seule image.
-  // Renvoie le nombre de fichiers produits.
-  function exportScoreSvg(fmtKey, src, host) {
-    var svgEl = getScoreSvg(host);
-    if (!svgEl) return Promise.reject(new Error('Aucun score rendu.'));
-    var fmt = fmtKey || 'auto';
-    var stem = stemFrom(src, 'score');
-    var pages = buildPagedSvgs(svgEl, fmt, '#ffffff');
-    if (!pages) {
-      var blob = new Blob(
-        [buildPageSvg(svgEl, 'auto', '#ffffff')],
-        { type: 'image/svg+xml;charset=utf-8' });
-      downloadBlob(blob, stem + '.svg');
-      return Promise.resolve(1);
+  /* ---------- Export a partir du texte courant ---------------- */
+
+  // Largeur de composition de l'export. Formats de page : la largeur
+  // utile de la page (698 px en A4 portrait), ou la largeur du JSON si
+  // elle est plus petite (mode « Fixe (JSON) »). Score seul : la largeur
+  // du JSON en mode fixe, sinon celle de l'apercu affiche.
+  function exportWidth(fmt, params, liveWidth) {
+    var basePx = ptToPx(params && params['size']) || 21.33;
+    var fixed = (__widthMode === 'fixed' && params && params['width'])
+      ? dimToPx(params['width'], basePx) : 0;
+    if (fmt.w) {
+      var uw = fmt.w - 2 * PAGE_MARGIN;
+      return fixed > 0 ? Math.min(fixed, uw) : uw;
     }
-    var i = 0;
-    var chain = Promise.resolve();
-    pages.forEach(function (text) {
-      chain = chain.then(function () {
-        var suffix = pages.length > 1 ? '-p' + (++i) : '';
-        downloadBlob(new Blob([text], { type: 'image/svg+xml;charset=utf-8' }),
-          stem + suffix + '.svg');
-        return new Promise(function (r) { setTimeout(r, 200); });
-      });
-    });
-    return chain.then(function () { return pages.length; });
+    if (fixed > 0) return fixed;
+    return liveWidth > 0 ? liveWidth : 680;
   }
 
-  // Rasterise le SVG (page formatee ou auto) dans un canvas.
-  function rasterize(fmtKey, scale, bg) {
-    var svgEl = getScoreSvg();
-    if (!svgEl) return Promise.reject(new Error('Aucun score rendu.'));
-    var fmt = PAGE_FORMATS[fmtKey] || PAGE_FORMATS.auto;
-    var box = scoreBox(svgEl);
-    var w, h, svgText;
-    if (fmt.w) {
-      w = fmt.w; h = fmt.h;
-      svgText = buildPageSvg(svgEl, fmtKey, bg || null);
-      // buildPageSvg produit deja le bon viewBox : on dessine a la
-      // taille page * scale.
-      return svgToCanvas(svgText, w * scale, h * scale, bg);
+  // Rendu hors ecran de `src` (jamais le SVG de l'apercu, qui peut etre
+  // en retard sur le texte ou absent si l'apercu est ferme).
+  function renderOffscreen(src, params, width) {
+    var ready = (document.fonts && document.fonts.ready)
+      ? document.fonts.ready : Promise.resolve();
+    return ready.then(function () {
+      return new Promise(function (resolve, reject) {
+        var host = document.createElement('div');
+        host.setAttribute('aria-hidden', 'true');
+        host.style.cssText = 'position:absolute;left:-100000px;top:0;' +
+          'visibility:hidden;color:#111;width:' + Math.ceil(width) + 'px';
+        document.body.appendChild(host);
+        renderGabc(src, params, host, function () {
+          var svg = host.querySelector('svg');
+          var lines = host.__gabcLines || null;
+          var msg = (host.textContent || '').trim().split('\n')[0];
+          host.parentNode.removeChild(host);
+          if (!svg) {
+            reject(new Error(msg || 'aucun score à exporter.'));
+            return;
+          }
+          resolve({ svg: svg, lines: lines });
+        }, { width: width });
+      });
+    });
+  }
+
+  // Limites des canvas : 32 767 px de cote, 16,7 Mpx de surface (iOS
+  // Safari ; Chrome accepte plus). Renvoie le facteur (<= 1) a
+  // appliquer pour rester dessous.
+  var CANVAS_MAX_SIDE = 32767;
+  var CANVAS_MAX_AREA = 16777216;
+  function canvasFit(w, h) {
+    var f = 1;
+    if (w * f > CANVAS_MAX_SIDE) f = CANVAS_MAX_SIDE / w;
+    if (h * f > CANVAS_MAX_SIDE) f = Math.min(f, CANVAS_MAX_SIDE / h);
+    if (w * h * f * f > CANVAS_MAX_AREA) f = Math.min(f, Math.sqrt(CANVAS_MAX_AREA / (w * h)));
+    return f;
+  }
+
+  /* Polices web dans les images. Un SVG dessine dans un canvas (via
+   * <img>) ne voit pas les polices chargees par la page : les paroles
+   * prendraient une police de repli. On integre donc les polices Google
+   * utilisees (sous-ensembles latin et latin-ext) en data URI. */
+  var __fontCssCache = {};
+
+  function googleFontCssUrl(family) {
+    return 'https://fonts.googleapis.com/css2?family=' +
+      encodeURIComponent(family).replace(/%20/g, '+') +
+      ':wght@400;700&display=swap';
+  }
+
+  function blobToDataUrl(blob) {
+    return new Promise(function (resolve, reject) {
+      var r = new FileReader();
+      r.onload = function () { resolve(r.result); };
+      r.onerror = function () { reject(r.error); };
+      r.readAsDataURL(blob);
+    });
+  }
+
+  // Blocs @font-face a garder : latin et latin-ext (les commentaires
+  // « / * latin * / » de Google) ; tous s'il n'y a pas de commentaire.
+  function fontFaceBlocks(css) {
+    var tagged = [], all = [];
+    var re = /(?:\/\*\s*([\w-]+)\s*\*\/\s*)?(@font-face\s*\{[^}]*\})/g, m;
+    while ((m = re.exec(css))) {
+      all.push(m[2]);
+      if (m[1] === 'latin' || m[1] === 'latin-ext') tagged.push(m[2]);
     }
-    w = Math.max(1, Math.round(box.w * scale));
-    h = Math.max(1, Math.round(box.h * scale));
-    var autoText = buildPageSvg(svgEl, 'auto', bg || null);
-    return svgToCanvas(autoText, w, h, bg);
+    return tagged.length ? tagged : all;
+  }
+
+  function inlineFontFamily(family) {
+    if (!__fontCssCache[family]) {
+      __fontCssCache[family] = fetch(googleFontCssUrl(family))
+        .then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.text();
+        })
+        .then(function (css) {
+          return Promise.all(fontFaceBlocks(css).map(function (block) {
+            var m = /url\(([^)]+)\)/.exec(block);
+            if (!m) return '';
+            var url = m[1].replace(/^['"]|['"]$/g, '');
+            return fetch(url)
+              .then(function (r) { return r.blob(); })
+              .then(blobToDataUrl)
+              .then(function (data) {
+                return block.replace(m[0], 'url(' + data + ')');
+              });
+          }));
+        })
+        .then(function (blocks) { return blocks.join('\n'); })
+        .catch(function () {
+          delete __fontCssCache[family]; // reessayer au prochain export
+          return '';
+        });
+    }
+    return __fontCssCache[family];
+  }
+
+  function embedWebFonts(svgText) {
+    var families = Object.keys(__googleFontsRequested).filter(function (f) {
+      return svgText.indexOf(f) >= 0;
+    });
+    if (!families.length || !window.fetch) return Promise.resolve(svgText);
+    return Promise.all(families.map(inlineFontFamily)).then(function (rules) {
+      var css = rules.join('\n').trim();
+      if (!css) return svgText;
+      return svgText.replace(/<svg\b[^>]*>/, function (tag) {
+        return tag + '<defs><style>' + css + '</style></defs>';
+      });
+    });
   }
 
   function svgToCanvas(svgText, pxW, pxH, bg) {
@@ -1404,48 +1555,21 @@
       };
       img.onerror = function () {
         URL.revokeObjectURL(url);
-        reject(new Error('Rasterisation SVG impossible (polices ?).'));
+        reject(new Error('rasterisation SVG impossible.'));
       };
       img.src = url;
     });
   }
 
-  // Rasterise en canvas : format fixe → une page par tuile (taille
-  // reelle) ; 'auto' → une seule image taille naturelle.
-  function rasterizePaged(fmtKey, scale, bg) {
-    var svgEl = getScoreSvg();
-    if (!svgEl) return Promise.reject(new Error('Aucun score rendu.'));
-    var fmt = PAGE_FORMATS[fmtKey] || PAGE_FORMATS.auto;
-    if (fmt.w) {
-      var pxW = fmt.w * scale;
-      var pxH = fmt.h * scale;
-      var pages = buildPagedSvgs(svgEl, fmtKey, bg || null) || [];
-      var canvases = [];
-      var chain = Promise.resolve();
-      pages.forEach(function (text) {
-        chain = chain.then(function () {
-          return svgToCanvas(text, pxW, pxH, bg).then(function (c) {
-            canvases.push(c);
-          });
-        });
-      });
-      return chain.then(function () { return canvases; });
-    }
-    return rasterize(fmtKey, scale, bg).then(function (c) { return [c]; });
-  }
-
-  // Telecharge plusieurs images en sequence (une par page). Renvoie le
-  // nombre de fichiers. Le petit delai evite le blocage multi-download.
-  function downloadImages(canvases, stem, ext, type, quality) {
+  // Telecharge plusieurs fichiers en sequence (une par page). Le petit
+  // delai evite le blocage des telechargements multiples.
+  function downloadAll(blobs, stem, ext) {
     var i = 0;
     function next() {
-      if (i >= canvases.length) return Promise.resolve(canvases.length);
-      var suffix = canvases.length > 1 ? '-p' + (i + 1) : '';
-      var canvas = canvases[i++];
-      return canvasToBlob(canvas, type, quality).then(function (b) {
-        downloadBlob(b, stem + suffix + '.' + ext);
-        return new Promise(function (r) { setTimeout(r, 350); }).then(next);
-      });
+      if (i >= blobs.length) return Promise.resolve();
+      var suffix = blobs.length > 1 ? '-p' + (i + 1) : '';
+      downloadBlob(blobs[i++], stem + suffix + '.' + ext);
+      return new Promise(function (r) { setTimeout(r, 350); }).then(next);
     }
     return next();
   }
@@ -1454,26 +1578,55 @@
     return new Promise(function (resolve, reject) {
       c.toBlob(function (b) {
         if (b) resolve(b);
-        else reject(new Error('Création du ' + type + ' impossible.'));
+        else reject(new Error('création du ' + type + ' impossible.'));
       }, type, quality);
     });
   }
 
-  function exportScorePng(fmtKey, src, scale) {
-    scale = scale || 2;
-    var stem = stemFrom(src, 'score');
-    return rasterizePaged(fmtKey || 'auto', scale, '#ffffff')
-      .then(function (cs) { return downloadImages(cs, stem, 'png', 'image/png'); });
-  }
-
-  function exportScoreJpeg(fmtKey, src, scale, quality) {
-    scale = scale || 2;
-    quality = quality == null ? 0.92 : quality;
-    var stem = stemFrom(src, 'score');
-    return rasterizePaged(fmtKey || 'auto', scale, '#ffffff')
-      .then(function (cs) {
-        return downloadImages(cs, stem, 'jpg', 'image/jpeg', quality);
+  // Exporte le texte `src` : kind 'svg', 'png' ou 'jpg'. Formats de
+  // page : une page par fichier a taille reelle (nom-p1.png…) ; 'auto' :
+  // une seule image. opts : stem (nom de fichier), liveWidth (largeur
+  // de l'apercu), scale (images, 2 par defaut), quality (JPEG).
+  // Renvoie {pages, reduced} : reduced = image reduite (limite canvas).
+  function exportScore(kind, fmtKey, src, params, opts) {
+    opts = opts || {};
+    var fmt = PAGE_FORMATS[fmtKey] || PAGE_FORMATS.auto;
+    var stem = opts.stem || stemFrom(src, 'partition');
+    var width = exportWidth(fmt, params, opts.liveWidth);
+    return renderOffscreen(src, params, width).then(function (r) {
+      var bg = '#ffffff';
+      var pages = buildPagedSvgs(r.svg, fmtKey, bg, r.lines) ||
+        [buildPageSvg(r.svg, bg)];
+      if (kind === 'svg') {
+        return downloadAll(pages.map(function (t) {
+          return new Blob([t], { type: 'image/svg+xml;charset=utf-8' });
+        }), stem, 'svg').then(function () {
+          return { pages: pages.length, reduced: false };
+        });
+      }
+      var scale = opts.scale || 2;
+      var box = scoreBox(r.svg);
+      var pw = fmt.w || Math.max(1, box.w);
+      var ph = fmt.h || Math.max(1, box.h);
+      var f = canvasFit(pw * scale, ph * scale);
+      var pxW = Math.max(1, Math.floor(pw * scale * f));
+      var pxH = Math.max(1, Math.floor(ph * scale * f));
+      var type = kind === 'jpg' ? 'image/jpeg' : 'image/png';
+      var quality = kind === 'jpg' ? (opts.quality == null ? 0.92 : opts.quality) : undefined;
+      var blobs = [];
+      var chain = Promise.resolve();
+      pages.forEach(function (text) {
+        chain = chain.then(function () {
+          return embedWebFonts(text)
+            .then(function (t) { return svgToCanvas(t, pxW, pxH, bg); })
+            .then(function (c) { return canvasToBlob(c, type, quality); })
+            .then(function (b) { blobs.push(b); });
+        });
       });
+      return chain
+        .then(function () { return downloadAll(blobs, stem, kind); })
+        .then(function () { return { pages: pages.length, reduced: f < 1 }; });
+    });
   }
 
   /* ---------- API publique --------------------------------------- */
@@ -1490,13 +1643,16 @@
     getScoreSvg: getScoreSvg,
     buildPageSvg: buildPageSvg,
     buildPagedSvgs: buildPagedSvgs,
-    rasterize: rasterize,
-    rasterizePaged: rasterizePaged,
-    exportScoreSvg: exportScoreSvg,
-    exportScorePng: exportScorePng,
-    exportScoreJpeg: exportScoreJpeg,
+    exportScore: exportScore,
+    stemFrom: stemFrom,
     makeContext: makeContext,
     setWidthMode: setWidthMode,
-    widthMode: widthMode
+    widthMode: widthMode,
+    // Fonctions internes exposees pour tests/ (non utilisees par le site).
+    _internals: { pageTiles: pageTiles, pageSlices: pageSlices,
+                  canvasFit: canvasFit, fontFaceBlocks: fontFaceBlocks,
+                  exportWidth: exportWidth, stemFrom: stemFrom,
+                  cssColor: cssColor, ptToPx: ptToPx,
+                  fontCandidates: fontCandidates }
   };
 })();

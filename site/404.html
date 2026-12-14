@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page introuvable — gabc-tools</title>
+<meta name="robots" content="noindex">
+<script>
+/* GitHub Pages sert cette page pour toute adresse inconnue, a
+ * n'importe quelle profondeur (/GABC-Tools-Web/a/b/c). Les liens
+ * relatifs partent donc de la racine du site : /<depot>/ sur
+ * github.io, / ailleurs (serveur local, domaine propre). */
+(function () {
+  var parts = location.pathname.split('/');
+  var base = /\.github\.io$/.test(location.hostname) && parts[1] ? '/' + parts[1] + '/' : '/';
+  document.write('<base href="' + base + '">');
+})();
+</script>
+<link rel="icon" type="image/svg+xml" href="assets/img/logo.svg">
+<link rel="icon" type="image/png" sizes="256x256" href="assets/img/logo-256.png">
+<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+<meta name="theme-color" content="#1e1f24">
+<link rel="stylesheet" href="assets/css/style.css?v=25">
+<style>
+  .notfound { max-width: 560px; margin: 0 auto; padding: 64px 0; text-align: center; }
+  .notfound .code { font-size: 64px; font-weight: 700; color: var(--accent); margin: 0; line-height: 1; }
+  .notfound h2 { margin: 12px 0 8px; }
+  .notfound p { color: var(--text-dim); }
+  .notfound .links { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 22px; }
+</style>
+</head>
+<body>
+
+<header class="site-header">
+  <a class="brand" href="index.html" title="Accueil gabc-tools"><img src="assets/img/logo.svg" alt="" width="26" height="26"><span>gabc-tools</span></a>
+  <div class="spacer"></div>
+  <nav class="site-nav" aria-label="Pages du site">
+    <a href="editor.html">Éditeur</a>
+    <a href="aide.html">Référence GABC</a>
+    <a href="faq.html">FAQ</a>
+    <a href="https://github.com/Eclouf/GABC-Tools-Web" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+</header>
+
+<main class="container">
+  <section class="section notfound">
+    <p class="code">404</p>
+    <h2>Page introuvable</h2>
+    <p>Cette adresse ne correspond à aucune page de gabc-tools. Elle a peut-être été déplacée, ou le lien contient une faute de frappe.</p>
+    <div class="links">
+      <a class="btn primary" href="editor.html">Ouvrir l'éditeur</a>
+      <a class="btn" href="index.html">Accueil</a>
+      <a class="btn" href="aide.html">Référence GABC</a>
+    </div>
+  </section>
+</main>
+
+</body>
+</html>
