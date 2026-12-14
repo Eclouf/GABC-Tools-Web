@@ -4,13 +4,14 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { gzipSync, constants as zc } from 'node:zlib';
 import { join } from 'node:path';
 import { loadSiteScripts, plain, ROOT } from './helpers.mjs';
 import { parseTuple, unquote, tuples, tableSection } from '../tools/gregobase-sql.mjs';
 
-const { parseCsv, normalize, SHARD_SIZE } = loadSiteScripts('gregobase.js')
-  .GABCGregobase._internals;
+const { parseCsv, normalize, prepare, searchList, gunzipBytes, SHARD_SIZE } =
+  loadSiteScripts('gregobase.js').GABCGregobase._internals;
 
 /* ---------- CSV (csv.php) ---------- */
 
@@ -82,4 +83,73 @@ test('SHARD_SIZE identique dans gregobase.js et le script de build', () => {
   const m = /const SHARD_SIZE = (\d+);/.exec(build);
   assert.ok(m, 'SHARD_SIZE introuvable dans build-gregobase-site.mjs');
   assert.equal(Number(m[1]), SHARD_SIZE);
+});
+
+/* ---------- 5.1 : gzip sans DecompressionStream ---------- */
+
+const same = (out, ref) => Buffer.compare(Buffer.from(out), Buffer.from(ref)) === 0;
+
+test('gunzipBytes : identique à zlib, tous niveaux et types de blocs', () => {
+  const text = Buffer.from(readFileSync(join(ROOT, 'tests/fixtures/gabc/in--exsultet_gaudio--solesmes.1.gabc'))
+    .toString().repeat(40), 'utf8');
+  const rnd = Buffer.alloc(70000);
+  for (let i = 0, x = 12345; i < rnd.length; i++) { x = (x * 1103515245 + 12345) >>> 0; rnd[i] = x >>> 24; }
+  for (const data of [Buffer.alloc(0), Buffer.from('a'), text, rnd]) {
+    for (const level of [0, 1, 6, 9]) {
+      assert.ok(same(gunzipBytes(gzipSync(data, { level })), data), `niveau ${level}, ${data.length} octets`);
+    }
+    // Blocs fixes seulement (strategy FIXED)
+    assert.ok(same(gunzipBytes(gzipSync(data, { strategy: zc.Z_FIXED })), data));
+  }
+});
+
+test('gunzipBytes : nom de fichier dans l\'en-tête gzip (FNAME)', () => {
+  const gz = Buffer.from(gzipSync(Buffer.from('Kyrie')));
+  const named = Buffer.concat([gz.subarray(0, 3), Buffer.from([gz[3] | 8]), gz.subarray(4, 10),
+    Buffer.from('x.json\0'), gz.subarray(10)]);
+  assert.equal(Buffer.from(gunzipBytes(named)).toString(), 'Kyrie');
+});
+
+test('gunzipBytes : fichier tronqué ou non gzip refusé', () => {
+  const gz = gzipSync(Buffer.from('Gloria in excelsis Deo'.repeat(50)));
+  assert.throws(() => gunzipBytes(gz.subarray(0, gz.length - 12)), /tronqué|invalide/);
+  assert.throws(() => gunzipBytes(Buffer.from('{"1":"x"}')), /gzip/);
+});
+
+const shardDir = join(ROOT, 'site/assets/gabc');
+test('gunzipBytes : vrais shards GregoBase (si générés localement)', { skip: !existsSync(shardDir) && 'shards non générés' }, () => {
+  const files = readdirSync(shardDir).filter((f) => f.endsWith('.json.gz')).slice(0, 5);
+  for (const f of files) {
+    const gz = readFileSync(join(shardDir, f));
+    const obj = JSON.parse(Buffer.from(gunzipBytes(gz)).toString('utf8'));
+    assert.ok(Object.keys(obj).length > 0, f);
+  }
+});
+
+/* ---------- 5.4 : recherche sur l'index préparé ---------- */
+
+const index = [
+  { id: 1, incipit: 'Ave María', usage: 'Antiphona', version: 'Solesmes', mode: '1' },
+  { id: 2, incipit: 'Salve Regína', usage: 'Antiphona', version: '', mode: '5' },
+  { id: 3, incipit: 'Kyrie Orbis factor', usage: 'Kyriale', version: '', mode: '1' },
+  { id: 4, incipit: 'Regina caeli', usage: 'Antiphona', version: '', mode: '6' }
+].map(prepare);
+
+test('searchList : accents ignorés, début d\'incipit classé d\'abord', () => {
+  const hits = plain(searchList(index, ['regina'], null, 10));
+  assert.deepEqual(hits.map((h) => h.id), [4, 2]);
+  assert.deepEqual(Object.keys(hits[0]).sort(), ['id', 'incipit', 'mode', 'usage', 'version']);
+});
+
+test('searchList : plusieurs mots, usage compris, numéro d\'id', () => {
+  assert.deepEqual(plain(searchList(index, ['antiphona', 'ave'], null, 10)).map((h) => h.id), [1]);
+  assert.deepEqual(plain(searchList(index, ['3'], 3, 10)).map((h) => h.id), [3]);
+});
+
+test('searchList : 21 000 chants, une frappe en moins de 150 ms', () => {
+  const big = [];
+  for (let i = 0; i < 21000; i++) big.push(prepare({ id: i + 1, incipit: 'Alleluia ' + i, usage: 'Alleluia', version: '', mode: '' }));
+  const t0 = performance.now();
+  searchList(big, ['a'], null, 50);
+  assert.ok(performance.now() - t0 < 150, `${(performance.now() - t0).toFixed(0)} ms`);
 });

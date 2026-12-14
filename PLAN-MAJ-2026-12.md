@@ -239,6 +239,18 @@ Chaque lot fait l'objet d'un commit, ou d'une PR, et se teste séparément. L'or
 
 ### Lot 5 : GregoBase, environ 1,5 j
 
+> **Fait le 13/12/2026** (branche `lot0-tests`). `npm test` lance 97 tests et le test de fumée.
+> - 5.1 : au lieu de fflate, une décompression gzip écrite dans `gregobase.js` (~150 lignes, sans dépendance). Elle est testée contre zlib sur tous les niveaux et tous les types de blocs, et sur les vrais shards. Elle ne sert que si `DecompressionStream` manque.
+> - 5.2 : une promesse de shard en échec est retirée du cache.
+> - 5.3 : seuls les chants qui ont un `.gabc` sont indexés. Le garde-fou compare maintenant les chants écrits au total du dump.
+> - 5.4 : les chaînes normalisées sont calculées une fois au chargement de l'index. Une frappe « a » prend maintenant 65 ms, contre 430 ms avant. `gregobase-meta.json` ne sert plus qu'au repli `csv.php` : il ne peut plus écraser les données de l'index statique.
+> - 5.5 : la case « Insérer au curseur » se trouve en bas des résultats ; Maj+Entrée et Maj+clic font la même chose. Comme au bureau, seul le corps est inséré si le document a déjà un `%%`.
+> - Vérifié dans Edge headless, `DecompressionStream` supprimé, sans erreur JavaScript :
+>   - une partition s'ouvre sans passer par le proxy ;
+>   - après une première erreur réseau, le shard se recharge ;
+>   - l'insertion au curseur laisse un seul `%%` et un seul `name:` ;
+>   - Entrée ouvre toujours la partition comme nouveau document.
+
 | # | Tâche | Où | Cert. | Taille |
 |---|---|---|---|---|
 | 5.1 | Décompression gzip en JavaScript (fflate, ≈ 8 Ko) quand `DecompressionStream` manque, au lieu du proxy `/api/gregobase` qui n'existe pas sur Pages | [gregobase.js](site/assets/js/gregobase.js) | C | S |

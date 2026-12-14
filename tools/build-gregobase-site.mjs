@@ -87,7 +87,7 @@ const putShard = (id, text) => {
   shards.get(si)[id] = text;
 };
 
-let written = 0, skipped = 0;
+let written = 0, skipped = 0, total = 0;
 for (const f of tuples(tableSection('gregobase_chants'))) {
   const id = parseInt(f[0], 10);
   if (!id) continue;
@@ -96,7 +96,7 @@ for (const f of tuples(tableSection('gregobase_chants'))) {
   const usageLabel = usage[officeKey] || officeKey;
   const version = unquote(f[2]) || '';
   const mode = unquote(f[6]) || '';
-  index.push([id, incipit, usageLabel, version, mode]);
+  total++;
 
   const gabcRaw = unquote(f[11]);
   if (!gabcRaw) { skipped++; continue; }
@@ -141,14 +141,17 @@ for (const f of tuples(tableSection('gregobase_chants'))) {
   if (withVerses && verses) out += '\n' + verses;
 
   putShard(id, out);
+  // Indexe seulement les chants qui ont un .gabc : les autres
+  // apparaissaient dans la recherche sans pouvoir s'ouvrir.
+  index.push([id, incipit, usageLabel, version, mode]);
   written++;
 }
 
 // ---------- garde-fou : dump vide ou tronque ----------
 const MIN_CHANTS = parseInt(process.env.GREGOBASE_MIN_CHANTS || '15000', 10);
-if (index.length < MIN_CHANTS || written < index.length * 0.95) {
-  console.error(`Dump GregoBase anormal : ${index.length} chants indexes ` +
-    `(minimum ${MIN_CHANTS}), ${written} avec .gabc. Rien n'est ecrit.`);
+if (written < MIN_CHANTS || written < total * 0.95) {
+  console.error(`Dump GregoBase anormal : ${total} chants, ${written} avec .gabc ` +
+    `(minimum ${MIN_CHANTS}, et 95 % des chants). Rien n'est ecrit.`);
   process.exit(1);
 }
 

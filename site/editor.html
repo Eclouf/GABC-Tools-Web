@@ -7,7 +7,7 @@
 <link rel="icon" type="image/svg+xml" href="assets/img/logo.svg">
 <link rel="stylesheet" href="assets/vendor/codemirror/codemirror.min.css?v=17">
 <link rel="stylesheet" href="assets/css/gabc-themes.css?v=17">
-<link rel="stylesheet" href="assets/css/style.css?v=22">
+<link rel="stylesheet" href="assets/css/style.css?v=23">
 </head>
 <body class="editor-page" data-view="code">
 
@@ -41,9 +41,14 @@
     <input type="text" id="gb-input" autocomplete="off" spellcheck="false"
            placeholder="GregoBase : chercher…"
            role="combobox" aria-autocomplete="list" aria-expanded="false"
-           aria-controls="gb-results" aria-label="Chercher une partition dans GregoBase"
+           aria-controls="gb-list" aria-label="Chercher une partition dans GregoBase"
            title="Recherche dans la base GregoBase — sélectionnez une partition pour l'ouvrir">
-    <div class="gb-results" id="gb-results" role="listbox" aria-label="Partitions GregoBase" hidden></div>
+    <div class="gb-results" id="gb-results" hidden>
+      <div id="gb-list" role="listbox" aria-label="Partitions GregoBase"></div>
+      <label class="gb-foot" id="gb-foot" title="Coché : la partition est insérée à la position du curseur (sans son en-tête si le document en a déjà un). Raccourci : Maj+Entrée ou Maj+clic.">
+        <input type="checkbox" id="gb-insert"> Insérer au curseur <span class="gb-key">(Maj+Entrée)</span>
+      </label>
+    </div>
   </div>
   <span class="spacer"></span>
   <button class="btn tb-secondary" id="btn-clean" title="Nettoyer le GABC (CleanGABC)">Nettoyer</button>
@@ -180,7 +185,7 @@
 <script src="assets/js/textfile.js?v=1"></script>
 <script src="assets/js/gabc-header.js?v=1"></script>
 <script src="assets/js/cleaner.js?v=18"></script>
-<script src="assets/js/gregobase.js?v=21"></script>
-<script src="assets/js/editor.js?v=28"></script>
+<script src="assets/js/gregobase.js?v=22"></script>
+<script src="assets/js/editor.js?v=29"></script>
 </body>
 </html>

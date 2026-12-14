@@ -97,10 +97,10 @@ desktop; HTML/JS on the web).
   GregoBase search, palette, export.
 - `gregobase.js` — GregoBase search: first the static index
   `assets/data/gregobase-index.json` (~21,000 scores, generated at
-  deploy time), then the `csv.php` proxy locally; version/mode metadata
-  comes from `gregobase-meta.json`. The `.gabc` is read from the
+  deploy time), then the `csv.php` proxy locally (version/mode metadata
+  then comes from `gregobase-meta.json`). The `.gabc` is read from the
   static shard `assets/gabc/%04d.json.gz` (gzip, ~200 scores per file —
-  decompressed via `DecompressionStream`, content identical to
+  decompressed via `DecompressionStream`, or a built-in JS inflate on browsers without it; content identical to
   `download.php?id=N&format=gabc&elem=1`), or via the proxy.
 - `gabc-mode.js` — GABC/TeX syntax highlighting.
 - `palette-data.js` — `PALETTE_SECTIONS` and canvas icons.

@@ -2050,6 +2050,8 @@
 
   var gbInput = $('gb-input');
   var gbResults = $('gb-results');
+  var gbList = $('gb-list');
+  var gbInsertOpt = $('gb-insert');
   var gbTimer = null;
   var gbSeq = 0;
   var gbHits = [];
@@ -2070,12 +2072,12 @@
   function gbRenderList(hits) {
     gbHits = hits || [];
     gbSel = -1;
-    gbResults.innerHTML = '';
+    gbList.innerHTML = '';
     if (!gbHits.length) {
       var empty = document.createElement('div');
       empty.className = 'gb-empty';
       empty.textContent = 'Aucun résultat.';
-      gbResults.appendChild(empty);
+      gbList.appendChild(empty);
     } else {
       gbHits.forEach(function (h, i) {
         var b = document.createElement('button');
@@ -2101,9 +2103,9 @@
         b.addEventListener('mousedown', function (e) {
           // mousedown : agir avant que le input ne perde le focus.
           e.preventDefault();
-          gbSelect(h);
+          gbSelect(h, e.shiftKey);
         });
-        gbResults.appendChild(b);
+        gbList.appendChild(b);
       });
     }
     gbInput.removeAttribute('aria-activedescendant');
@@ -2111,11 +2113,11 @@
   }
 
   function gbRenderNote(text, cls) {
-    gbResults.innerHTML = '';
+    gbList.innerHTML = '';
     var d = document.createElement('div');
     d.className = cls || 'gb-loading';
     d.textContent = text;
-    gbResults.appendChild(d);
+    gbList.appendChild(d);
     gbShow(true);
   }
 
@@ -2136,7 +2138,7 @@
   function gbMove(delta) {
     if (!gbHits.length) return;
     gbSel = (gbSel + delta + gbHits.length) % gbHits.length;
-    var items = gbResults.querySelectorAll('.gb-item');
+    var items = gbList.querySelectorAll('.gb-item');
     items.forEach(function (el, i) {
       el.classList.toggle('sel', i === gbSel);
       el.setAttribute('aria-selected', String(i === gbSel));
@@ -2147,10 +2149,41 @@
     });
   }
 
-  async function gbSelect(hit) {
+  // Corps d'un .gabc (apres la ligne « %% ») ; le texte entier s'il n'a
+  // pas d'en-tete (gabc_body du bureau).
+  function gabcBody(text) {
+    var m = /^%%[ \t]*$/m.exec(text);
+    return m ? text.slice(m.index + m[0].length).replace(/^\n+/, '') : text;
+  }
+
+  // « Insérer au curseur » (comme le bureau) : le document a deja son
+  // en-tete, on n'insere que les neumes, sinon le fichier aurait deux
+  // en-tetes et deux %%. Ctrl+Z annule l'insertion.
+  async function gbInsertAtCursor(hit) {
+    setStatus('GregoBase : téléchargement de la partition…');
+    try {
+      var text = (await GB.loadGabc(hit.id)).replace(/\r\n?/g, '\n');
+      if (/^%%[ \t]*$/m.test(cm.getValue())) text = gabcBody(text);
+      if (!/\n$/.test(text)) text += '\n';
+      var cur = cm.getCursor();
+      if (cur.ch !== 0) text = '\n' + text;
+      cm.replaceRange(text, cur);
+      if (mqMobile.matches && layout.view !== 'code') { layout.view = 'code'; applyLayout(); }
+      cm.focus();
+      setStatus('Inséré au curseur : ' + (hit.incipit || 'n° ' + hit.id), 'ok');
+    } catch (e) {
+      setStatus('GregoBase : ' + e.message, 'error');
+    }
+  }
+
+  async function gbSelect(hit, insert) {
     gbHide();
     gbInput.value = '';
     gbInput.blur();
+    if (insert || (gbInsertOpt && gbInsertOpt.checked)) {
+      await gbInsertAtCursor(hit);
+      return;
+    }
     if (!(await guardDirty())) return;
     setStatus('GregoBase : téléchargement de la partition…');
     try {
@@ -2179,8 +2212,8 @@
       else if (e.key === 'ArrowUp') { e.preventDefault(); gbMove(-1); }
       else if (e.key === 'Enter') {
         e.preventDefault();
-        if (gbSel >= 0 && gbHits[gbSel]) gbSelect(gbHits[gbSel]);
-        else if (gbHits.length === 1) gbSelect(gbHits[0]);
+        if (gbSel >= 0 && gbHits[gbSel]) gbSelect(gbHits[gbSel], e.shiftKey);
+        else if (gbHits.length === 1) gbSelect(gbHits[0], e.shiftKey);
       } else if (e.key === 'Escape') { gbHide(); }
     });
     gbInput.addEventListener('focus', function () {
@@ -2189,6 +2222,9 @@
     document.addEventListener('mousedown', function (e) {
       if (!gbResults.contains(e.target) && e.target !== gbInput) gbHide();
     });
+    // La case « Insérer au curseur » ne doit pas retirer le focus du
+    // champ de recherche (fleches et Entree restent actives).
+    $('gb-foot').addEventListener('mousedown', function (e) { e.preventDefault(); });
   }
 
   // Retourne true si le fichier a ete enregistre, false sinon
