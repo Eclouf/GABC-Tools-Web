@@ -1180,6 +1180,7 @@
         modalCancel.onclick = function () { finish(null); };
         focusEl = sel;
       } else {
+        var made = [];
         (opts.buttons || [{ label: 'OK', cls: 'primary', value: 'ok' }])
           .forEach(function (b) {
             var btn = document.createElement('button');
@@ -1187,8 +1188,12 @@
             btn.textContent = b.label;
             btn.onclick = function () { finish(b.value); };
             actions.appendChild(btn);
+            made.push(btn);
             if (b.cls === 'primary' || !focusEl) focusEl = btn;
           });
+        // opts.onOpen(boutons) : etat initial des boutons (OK grise...).
+        if (opts.onOpen) opts.onOpen(made);
+        if (opts.focus) focusEl = opts.focus;
       }
 
       openDialog(modalOverlay);
@@ -1681,12 +1686,23 @@
       });
       return;
     }
+    // Modele impose (choisi une fois par dossier), sinon automatique.
+    var tplName = await templateForClean();
+    if (tplName === null) {
+      setStatus('Nettoyage annulé : texte inchangé.', 'info');
+      return;
+    }
     setStatus('Nettoyage en cours…');
+    var notes = [];
     try {
       var result = await Cleaner.cleanGabc(content, GABCDialogs.ask,
         GABCDialogs.choose, {
           ligatures: !!(ligaturesOpt && ligaturesOpt.checked),
-          fileName: state.fileName
+          fileName: headerFileName(),
+          store: headerStore(),
+          template: tplName || undefined,
+          form: askHeaderForm,
+          onNotes: function (n) { notes = n; }
         });
       if (result == null) {
         setStatus('Nettoyage impossible.');
@@ -1705,6 +1721,7 @@
       schedulePreview();
       saveDraft();
       setStatus('GABC nettoyé.', 'ok');
+      showHeaderNotes(notes);
     } catch (e) {
       if (Cleaner.isCancel(e)) {
         setStatus('Nettoyage annulé : texte inchangé.', 'info');
@@ -1728,6 +1745,797 @@
     });
   }
 
+  /* ================= En-tete et modeles d'en-tete ================= */
+
+  // Port de views/header_form.py et de l'onglet En-tetes de
+  // views/settings_dialog.py (gabc-tools). Les modeles sont dans le
+  // navigateur (localStorage, meme JSON que header-templates.json).
+
+  var H = window.GABCHeader;
+  var AUTO_LABEL = 'Automatique (selon l\'office-part)';
+  var SEPARATOR_TEXT = '— ligne vide —';
+  var BEHAVIOR_LABELS = [['keep', 'Conserver'], ['ask', 'Demander'],
+                         ['force', 'Forcer'], ['compute', 'Calculer']];
+  var CHOICE_LABELS = [['', '—'], ['office', 'Offices'],
+                       ['ant', 'Types d\'antienne'], ['rep', 'Types de répons']];
+  // En-tete d'exemple de l'apercu : champs du modele Classique et
+  // champs hors modele, pour montrer ce qui est conserve.
+  var SAMPLE_HEADER = 'name: Puer natus est;\noffice-part: Introitus;\nmode: 7;\n' +
+    'occasion: In Nativitate Domini;\n% commentaire de transcription\n';
+
+  // Modele impose ('' = automatique). Il vaut pour tout le dossier
+  // ouvert : demande une seule fois, oublie en changeant de dossier.
+  state.headerTemplate = '';
+  state.headerTemplateAsked = false;
+
+  var storeWarned = false;
+  function headerStore() {
+    var store = H.loadStore();
+    if (store.loadError && !storeWarned) {
+      storeWarned = true;
+      toast('Modèles d\'en-tête illisibles (' + store.loadError +
+            ') : modèle Classique utilisé.', 'error');
+    }
+    return store;
+  }
+
+  // Texte d'un nouveau fichier : en-tete du modele par defaut, valeurs
+  // par defaut remplies, sans question.
+  async function newGabcText() {
+    try {
+      var tpl = headerStore().defaultTemplate();
+      return (await H.newHeader(tpl, H.defaultContext(''))) + '%%\n';
+    } catch (e) {
+      return NEW_GABC_TEMPLATE;
+    }
+  }
+
+  // Nom pour la variable {fichier} : vide pour un document nouveau,
+  // pas encore enregistre (comme au bureau).
+  function headerFileName() {
+    return state.fileName === 'nouveau.gabc' && !state.fileHandle ? '' : state.fileName;
+  }
+
+  function makeEl(tag, cls, text) {
+    var el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text != null) el.textContent = text;
+    return el;
+  }
+
+  function fillSelect(sel, items, current) {
+    sel.innerHTML = '';
+    items.forEach(function (it) { sel.appendChild(new Option(it[1], it[0])); });
+    if (current != null) sel.value = current;
+    if (sel.selectedIndex < 0) sel.selectedIndex = 0;
+  }
+
+  // Liste des cles connues pour les champs de saisie (datalist).
+  (function () {
+    var dl = $('hdr-keys');
+    H.KNOWN_KEYS.forEach(function (k) { dl.appendChild(new Option(k)); });
+  })();
+
+  /* ---------- Formulaire des valeurs manquantes ---------- */
+
+  // Toutes les questions d'un tour dans une seule modale. Renvoie
+  // {id: reponse} ou null (Annuler).
+  function askHeaderForm(questions, context, tplName) {
+    var box = makeEl('div', 'hdr-form');
+    var parts = [];
+    if (tplName) parts.push('Modèle « ' + tplName + ' »');
+    if (context && context.fichier) parts.push('fichier ' + context.fichier);
+    box.appendChild(makeEl('p', '', (parts.length ? parts.join(' — ') + ' : ' : '') +
+      'complétez les valeurs absentes de l\'en-tête.'));
+    var widgets = [];
+    var okBtn = null;
+    var update = function () {
+      if (!okBtn) return;
+      okBtn.disabled = widgets.some(function (w) {
+        return w.el.tagName === 'SELECT' && !w.el.value;
+      });
+    };
+    questions.forEach(function (q, i) {
+      var row = makeEl('div', 'hdr-q');
+      var id = 'hdrq-' + i;
+      var label = makeEl('label');
+      label.htmlFor = id;
+      var text = String(q.label || '').replace(/\s*:\s*$/, '');
+      label.appendChild(makeEl('span', '', text && text !== q.key ? text : q.key));
+      if (text && text !== q.key) label.appendChild(makeEl('code', 'hdr-key', q.key));
+      var w;
+      if (q.choices.length) {
+        w = document.createElement('select');
+        w.appendChild(new Option('— choisir —', ''));
+        q.choices.forEach(function (c) { w.appendChild(new Option(c, c)); });
+        w.addEventListener('change', update);
+      } else {
+        w = document.createElement('input');
+        w.type = 'text';
+        w.autocomplete = 'off';
+        w.spellcheck = false;
+        w.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' && okBtn && !okBtn.disabled) { e.preventDefault(); okBtn.click(); }
+        });
+      }
+      w.id = id;
+      row.appendChild(label);
+      row.appendChild(w);
+      box.appendChild(row);
+      widgets.push({ q: q, el: w });
+    });
+    box.appendChild(makeEl('p', 'modal-note', 'Les champs texte peuvent rester vides.'));
+    return showModal({
+      title: 'En-tête : valeurs manquantes',
+      bodyEl: box,
+      buttons: [
+        { label: 'Annuler', cls: '', value: null },
+        { label: 'OK', cls: 'primary', value: 'ok' }
+      ],
+      onOpen: function (btns) { okBtn = btns[1]; update(); },
+      focus: widgets.length ? widgets[0].el : null
+    }).then(function (v) {
+      if (v !== 'ok') return null;
+      var out = {};
+      widgets.forEach(function (w) { out[w.q.id] = w.el.value; });
+      return out;
+    });
+  }
+
+  function showHeaderNotes(notes) {
+    if (!notes || !notes.length) return;
+    showModal({ title: 'En-tête', body: notes.join('\n') });
+  }
+
+  /* ---------- Modele du dossier ---------- */
+
+  function inFolder() {
+    return !!state.dirHandle || sourceFiles().length > 0;
+  }
+
+  // Modele impose pour le nettoyage : demande une seule fois par
+  // dossier quand il y a plusieurs modeles. null = annule.
+  async function templateForClean() {
+    var store = headerStore();
+    if (state.headerTemplate && !store.get(state.headerTemplate)) {
+      state.headerTemplate = '';
+    }
+    if (!state.headerTemplateAsked && inFolder() && store.templates.length > 1) {
+      var v = await showModal({
+        title: 'Modèle d\'en-tête pour ce dossier',
+        body: 'Ce choix vaut pour tous les fichiers du dossier, jusqu\'à ce ' +
+          'que vous changiez de dossier (modifiable dans « En-tête… »). ' +
+          '« Automatique » : selon l\'office-part de chaque fichier.',
+        input: 'select',
+        options: [['', AUTO_LABEL]].concat(store.names().map(function (n) {
+          return [n, n + (n === store.default ? ' ★' : '')];
+        }))
+      });
+      if (v === null) return null;
+      state.headerTemplate = v;
+      state.headerTemplateAsked = true;
+    }
+    return state.headerTemplate;
+  }
+
+  function resetFolderTemplate() {
+    state.headerTemplate = '';
+    state.headerTemplateAsked = false;
+  }
+
+  /* ---------- Panneau En-tete ---------- */
+
+  var hdrModal = $('header-modal');
+  var hdrFields = $('hdr-fields');
+  var hdrMessage = $('hdr-message');
+  var hdrHeader = null;      // Header affiche (null : pas de « %% »)
+
+  function fillTemplateSelect() {
+    var store = headerStore();
+    if (state.headerTemplate && !store.get(state.headerTemplate)) state.headerTemplate = '';
+    fillSelect($('hdr-template'), [['', AUTO_LABEL]].concat(store.names().map(function (n) {
+      return [n, n + (n === store.default ? ' ★' : '')];
+    })), state.headerTemplate);
+  }
+
+  // Remplace tout ce qui precede « %% » en une seule modification
+  // (Ctrl+Z l'annule d'un coup). Origine sans « + » : CodeMirror ne
+  // fusionne pas deux modifications successives de l'en-tete.
+  function replaceHeaderText(text) {
+    var content = cm.getValue();
+    var pos = content.indexOf('%%');
+    if (pos < 0 || content.slice(0, pos) === text) return;
+    cm.replaceRange(text, cm.posFromIndex(0), cm.posFromIndex(pos), 'header');
+  }
+
+  function setHdrMessage(text) {
+    hdrMessage.textContent = text || '';
+    hdrMessage.hidden = !text;
+    ['hdr-apply', 'hdr-add', 'hdr-add-key'].forEach(function (id) { $(id).disabled = !!text; });
+  }
+
+  function refreshHeaderPanel() {
+    var parts = H.splitGabc(cm.getValue());
+    hdrFields.innerHTML = '';
+    if (!parts) {
+      hdrHeader = null;
+      setHdrMessage('Pas de séparateur « %% » : l\'en-tête ne peut pas être lu. ' +
+                    'Corrigez le texte pour retrouver les champs.');
+      return;
+    }
+    setHdrMessage('');
+    hdrHeader = H.parseHeader(parts[0]);
+    var count = 0;
+    hdrHeader.entries.forEach(function (e, i) {
+      if (e.kind !== H.FIELD) return;
+      count++;
+      var row = makeEl('div', 'hdr-row');
+      var id = 'hdr-f-' + i;
+      var label = makeEl('label', 'hdr-label', e.key);
+      label.htmlFor = id;
+      var input = document.createElement('input');
+      input.type = 'text';
+      input.id = id;
+      input.spellcheck = false;
+      input.autocomplete = 'off';
+      if (e.value.indexOf('\n') >= 0) {
+        input.value = e.value.replace(/\n/g, ' ⏎ ');
+        input.readOnly = true;
+        input.title = 'Valeur sur plusieurs lignes : modifiez-la dans le texte';
+      } else {
+        input.value = e.value;
+        input.addEventListener('change', function () { onHeaderEdited(i, e.key, input); });
+        input.addEventListener('keydown', function (ev) {
+          if (ev.key === 'Enter') { ev.preventDefault(); onHeaderEdited(i, e.key, input); }
+        });
+      }
+      var rm = makeEl('button', 'icon-btn hdr-remove', '✕');
+      rm.type = 'button';
+      rm.title = 'Retirer le champ « ' + e.key + ' »';
+      rm.setAttribute('aria-label', rm.title);
+      rm.addEventListener('click', function () { removeHeaderField(i, e.key); });
+      row.appendChild(label);
+      row.appendChild(input);
+      row.appendChild(rm);
+      hdrFields.appendChild(row);
+    });
+    if (!count) {
+      hdrFields.appendChild(makeEl('p', 'modal-note',
+        'Aucun champ. Ajoutez-en un ci-dessous ou appliquez un modèle.'));
+    }
+  }
+
+  // Le texte a pu changer depuis l'affichage : on relit avant d'ecrire.
+  function currentHeaderAt(index, key) {
+    var parts = H.splitGabc(cm.getValue());
+    if (!parts) return null;
+    var h = H.parseHeader(parts[0]);
+    var e = h.entries[index];
+    return e && e.kind === H.FIELD && e.key === key ? h : null;
+  }
+
+  function onHeaderEdited(index, key, input) {
+    var h = currentHeaderAt(index, key);
+    if (!h) { refreshHeaderPanel(); return; }
+    var value = input.value;
+    if (value.indexOf(';') >= 0) {
+      setStatus('Le caractère « ; » termine une valeur GABC : il ne peut pas figurer dans un champ.', 'error');
+      input.value = h.entries[index].value;
+      return;
+    }
+    if (value === h.entries[index].value) return;
+    replaceHeaderText(H.withValue(h, index, value).text());
+  }
+
+  function removeHeaderField(index, key) {
+    var h = currentHeaderAt(index, key);
+    if (h) replaceHeaderText(H.without(h, index).text());
+    refreshHeaderPanel();
+  }
+
+  function addHeaderField() {
+    var keyInput = $('hdr-add-key');
+    var key = keyInput.value.trim();
+    if (!key || !hdrHeader) return;
+    if (!H.KEY_OK.test(key)) {
+      setStatus('Clé invalide : « ' + key + ' » (lettres, chiffres, - et _).', 'error');
+      return;
+    }
+    var parts = H.splitGabc(cm.getValue());
+    if (!parts) return;
+    var h = H.parseHeader(parts[0]);
+    var limit = H.MAX_OCCURRENCES[key];
+    if (limit !== undefined && h.values(key).length >= limit) {
+      setStatus('Au plus ' + limit + ' champs « ' + key + ' ».', 'error');
+      return;
+    }
+    replaceHeaderText(H.withField(h, key, '').text());
+    keyInput.value = '';
+    refreshHeaderPanel();
+    // Curseur dans le nouveau champ (le dernier de ce nom).
+    var inputs = hdrFields.querySelectorAll('.hdr-row');
+    for (var i = inputs.length - 1; i >= 0; i--) {
+      if (inputs[i].querySelector('.hdr-label').textContent === key) {
+        inputs[i].querySelector('input').focus();
+        break;
+      }
+    }
+  }
+
+  // Applique un modele (nom, ou '' : selon l'office-part) a l'en-tete.
+  async function applyHeaderTemplate(name) {
+    var content = cm.getValue();
+    var parts = H.splitGabc(content);
+    if (!parts) {
+      setStatus('Le contenu ne contient pas de séparateur « %% ».', 'error');
+      return;
+    }
+    var header = H.parseHeader(parts[0]);
+    var tpl;
+    try {
+      tpl = headerStore().select(header, name || null);
+    } catch (e) {
+      setStatus(e.message, 'error');
+      return;
+    }
+    var result;
+    try {
+      result = await H.resolveWithForm(tpl, header, function (qs, ctx) {
+        return askHeaderForm(qs, ctx, tpl.name);
+      }, H.defaultContext(headerFileName()));
+    } catch (e) {
+      if (H.isCancel(e)) setStatus('En-tête inchangé.', 'info');
+      else setStatus('Modèle impossible à appliquer : ' + e.message, 'error');
+      return;
+    }
+    if (cm.getValue() !== content) {
+      setStatus('Modèle non appliqué : le texte a changé pendant les questions.', 'error');
+      return;
+    }
+    replaceHeaderText(result.text);
+    if (hdrModal.open) refreshHeaderPanel();
+    setStatus('En-tête : modèle « ' + tpl.name + ' » appliqué.', 'ok');
+    showHeaderNotes(result.notes);
+  }
+
+  function openHeaderPanel() {
+    fillTemplateSelect();
+    refreshHeaderPanel();
+    openDialog(hdrModal);
+  }
+
+  $('btn-header').addEventListener('click', openHeaderPanel);
+  $('hdr-template').addEventListener('change', function () {
+    state.headerTemplate = this.value;
+    state.headerTemplateAsked = true;
+  });
+  $('hdr-apply').addEventListener('click', function () {
+    applyHeaderTemplate($('hdr-template').value);
+  });
+  $('hdr-add').addEventListener('click', addHeaderField);
+  $('hdr-add-key').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); addHeaderField(); }
+  });
+  $('hdr-manage').addEventListener('click', function () { openTemplatesDialog(); });
+  $('hdr-close').addEventListener('click', function () { closeDialog(hdrModal); });
+  hdrModal.addEventListener('cancel', function (e) {
+    e.preventDefault();
+    closeDialog(hdrModal);
+  });
+  onBackdropClick(hdrModal, function () { closeDialog(hdrModal); });
+
+  /* ---------- Fenetre des modeles ---------- */
+
+  var tplModal = $('tpl-modal');
+  var tplWork = null;        // copie de travail (Store)
+  var tplCurrent = null;     // modele affiche
+  var tplDirty = false;
+  var tplPreviewSeq = 0;
+  var tplPreviewTimer = null;
+
+  function tplNames() { return tplWork.names(); }
+
+  function tplChanged() {
+    tplDirty = true;
+    clearTimeout(tplPreviewTimer);
+    tplPreviewTimer = setTimeout(refreshTplPreview, 150);
+  }
+
+  function fillTplSelect(select) {
+    var names = tplNames();
+    var name = select || (tplCurrent && tplCurrent.name) || tplWork.default;
+    if (names.indexOf(name) < 0) name = names[0];
+    fillSelect($('tpl-select'), names.map(function (n) {
+      return [n, n + (n === tplWork.default ? ' ★' : '')];
+    }), name);
+    tplCurrent = tplWork.get(name);
+    renderTplFields();
+  }
+
+  function moveField(i, delta) {
+    var lay = tplCurrent.layout, j = i + delta;
+    if (j < 0 || j >= lay.length) return;
+    var t = lay[i]; lay[i] = lay[j]; lay[j] = t;
+    renderTplFields(j);
+    tplChanged();
+  }
+
+  function rowButtons(row, i) {
+    var box = makeEl('span', 'tpl-move');
+    [['↑', 'Monter', -1], ['↓', 'Descendre', 1]].forEach(function (b) {
+      var btn = makeEl('button', 'icon-btn', b[0]);
+      btn.type = 'button';
+      btn.title = b[1];
+      btn.setAttribute('aria-label', b[1]);
+      btn.disabled = (b[2] < 0 && i === 0) ||
+        (b[2] > 0 && i === tplCurrent.layout.length - 1);
+      btn.addEventListener('click', function () { moveField(i, b[2]); });
+      box.appendChild(btn);
+    });
+    var rm = makeEl('button', 'icon-btn', '✕');
+    rm.type = 'button';
+    rm.title = 'Retirer';
+    rm.setAttribute('aria-label', 'Retirer cette ligne');
+    rm.addEventListener('click', function () {
+      tplCurrent.layout.splice(i, 1);
+      renderTplFields(Math.min(i, tplCurrent.layout.length - 1));
+      tplChanged();
+    });
+    box.appendChild(rm);
+    row.appendChild(box);
+  }
+
+  // focusRow : ligne dont le premier bouton de deplacement garde le
+  // focus apres un nouvel affichage (Monter/Descendre au clavier).
+  function renderTplFields(focusRow) {
+    var host = $('tpl-fields');
+    host.innerHTML = '';
+    var tpl = tplCurrent;
+    var head = makeEl('div', 'tpl-field tpl-head');
+    ['Clé', 'Valeur par défaut', 'Comportement', 'Espace', 'Choix', ''].forEach(function (t) {
+      head.appendChild(makeEl('span', '', t));
+    });
+    host.appendChild(head);
+    tpl.layout.forEach(function (fl, i) {
+      var row = makeEl('div', 'tpl-field');
+      if (fl.separator) {
+        row.classList.add('tpl-sep-row');
+        row.appendChild(makeEl('span', 'tpl-sep-text', SEPARATOR_TEXT));
+        rowButtons(row, i);
+        host.appendChild(row);
+        return;
+      }
+      var n = i + 1;
+      var key = document.createElement('input');
+      key.type = 'text';
+      key.value = fl.key;
+      key.setAttribute('list', 'hdr-keys');
+      key.spellcheck = false;
+      key.setAttribute('aria-label', 'Clé, ligne ' + n);
+      key.placeholder = 'Clé';
+      key.addEventListener('input', function () {
+        fl.key = key.value.trim();
+        tpl.order = (tpl.order || []).filter(function (k) {
+          return H.templateKeys(tpl).indexOf(k) >= 0;
+        });
+        tplChanged();
+      });
+      var dflt = document.createElement('input');
+      dflt.type = 'text';
+      dflt.value = fl.default;
+      dflt.spellcheck = false;
+      dflt.setAttribute('aria-label', 'Valeur par défaut, ligne ' + n);
+      dflt.placeholder = 'Valeur par défaut';
+      dflt.addEventListener('input', function () { fl.default = dflt.value; tplChanged(); });
+      var beh = document.createElement('select');
+      fillSelect(beh, BEHAVIOR_LABELS, fl.behavior);
+      beh.setAttribute('aria-label', 'Comportement, ligne ' + n);
+      beh.addEventListener('change', function () { fl.behavior = beh.value; tplChanged(); });
+      var spaceLbl = makeEl('label', 'tpl-space');
+      var space = document.createElement('input');
+      space.type = 'checkbox';
+      space.checked = fl.space !== false;
+      space.title = 'Espace après « : » (« name: x; » ou « mode:8; »)';
+      space.setAttribute('aria-label', 'Espace après les deux-points, ligne ' + n);
+      space.addEventListener('change', function () { fl.space = space.checked; tplChanged(); });
+      spaceLbl.appendChild(space);
+      spaceLbl.appendChild(makeEl('span', 'tpl-space-text', 'espace'));
+      var ch = document.createElement('select');
+      fillSelect(ch, CHOICE_LABELS, fl.choices || '');
+      ch.title = 'Pour « Demander » : liste proposée au lieu d\'une saisie libre';
+      ch.setAttribute('aria-label', 'Choix proposés, ligne ' + n);
+      ch.addEventListener('change', function () { fl.choices = ch.value; tplChanged(); });
+      [key, dflt, beh, spaceLbl, ch].forEach(function (w) { row.appendChild(w); });
+      rowButtons(row, i);
+      host.appendChild(row);
+    });
+    $('tpl-unknown').value = tpl.unknown;
+    $('tpl-comments').value = tpl.comments;
+    if (focusRow != null && focusRow >= 0) {
+      var rows = host.querySelectorAll('.tpl-field:not(.tpl-head)');
+      var target = rows[focusRow] && rows[focusRow].querySelector('.tpl-move button:not([disabled])');
+      if (target) target.focus();
+    }
+    refreshTplPreview();
+  }
+
+  async function refreshTplPreview() {
+    var seq = ++tplPreviewSeq;
+    var tpl = tplCurrent;
+    var err = '';
+    var text = '';
+    try {
+      H.validateTemplate(tpl);
+      var res = await H.applyTemplate(tpl, H.parseHeader(SAMPLE_HEADER),
+        async function (key) { return '‹' + key + ' ?›'; },
+        H.defaultContext('exemple.gabc'));
+      text = res.text + '%%';
+      if (res.notes.length) text += '\n\n' + res.notes.map(function (n) { return '% ' + n; }).join('\n');
+    } catch (e) {
+      err = e.message;
+    }
+    if (seq !== tplPreviewSeq) return;
+    $('tpl-error').textContent = err;
+    $('tpl-preview').textContent = text;
+  }
+
+  function fillTplMap() {
+    var host = $('tpl-map');
+    host.innerHTML = '';
+    var names = tplNames();
+    Object.keys(H.OFFICE).sort(function (a, b) { return a - b; }).forEach(function (k) {
+      var office = H.OFFICE[k];
+      var id = 'tpl-map-' + k;
+      var label = makeEl('label', '', office);
+      label.htmlFor = id;
+      var sel = document.createElement('select');
+      sel.id = id;
+      fillSelect(sel, [['', '(modèle par défaut)']].concat(names.map(function (n) { return [n, n]; })),
+                 tplWork.officeMap[office] || '');
+      sel.addEventListener('change', function () {
+        if (sel.value) tplWork.officeMap[office] = sel.value;
+        else delete tplWork.officeMap[office];
+        tplDirty = true;
+      });
+      host.appendChild(label);
+      host.appendChild(sel);
+    });
+  }
+
+  async function askTplName(title, initial) {
+    var name = await showModal({ title: title, body: 'Nom du modèle :', input: 'text', initial: initial || '' });
+    name = (name || '').trim();
+    if (!name) return null;
+    if (tplNames().indexOf(name) >= 0) {
+      await showModal({ title: title, body: '« ' + name + ' » existe déjà.' });
+      return null;
+    }
+    return name;
+  }
+
+  function uniqueName(base) {
+    var name = base, n = 2;
+    while (tplNames().indexOf(name) >= 0) name = base + ' (' + (n++) + ')';
+    return name;
+  }
+
+  function downloadJson(text, fileName) {
+    var blob = new Blob([text], { type: 'application/json' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () {
+      document.body.removeChild(a);
+      URL.revokeObjectURL(a.href);
+    }, 400);
+  }
+
+  function openTemplatesDialog() {
+    var store = H.loadStore();
+    tplWork = store.clone();
+    tplCurrent = null;
+    tplDirty = false;
+    var warn = $('tpl-warn');
+    warn.hidden = !store.loadError;
+    warn.textContent = store.loadError
+      ? 'Les modèles enregistrés sont illisibles (' + store.loadError + ') : le modèle ' +
+        'Classique est affiché. « Enregistrer » les remplacera, après confirmation.'
+      : '';
+    fillTplSelect(tplWork.default);
+    fillTplMap();
+    openDialog(tplModal);
+  }
+
+  async function closeTemplatesDialog() {
+    if (tplDirty) {
+      var r = await showModal({
+        title: 'Modèles d\'en-tête',
+        body: 'Abandonner les modifications des modèles ?',
+        buttons: [
+          { label: 'Continuer à modifier', cls: '', value: 'stay' },
+          { label: 'Abandonner', cls: 'danger', value: 'discard' }
+        ]
+      });
+      if (r !== 'discard') return;
+    }
+    tplDirty = false;
+    closeDialog(tplModal);
+  }
+
+  async function saveTemplates() {
+    var stored = H.loadStore();
+    var overwrite = false;
+    if (stored.loadError) {
+      var r = await showModal({
+        title: 'Modèles d\'en-tête',
+        body: 'Les modèles enregistrés dans ce navigateur sont illisibles (' +
+          stored.loadError + '). Les remplacer ? L\'ancienne valeur est gardée en copie.',
+        buttons: [
+          { label: 'Annuler', cls: '', value: 'cancel' },
+          { label: 'Remplacer', cls: 'danger', value: 'ok' }
+        ]
+      });
+      if (r !== 'ok') return;
+      overwrite = true;
+    }
+    try {
+      H.saveStore(tplWork, null, { overwriteUnreadable: overwrite });
+    } catch (e) {
+      $('tpl-error').textContent = e.message;
+      setStatus('Modèles non enregistrés : ' + e.message, 'error');
+      return;
+    }
+    storeWarned = false;
+    tplDirty = false;
+    closeDialog(tplModal);
+    if (hdrModal.open) fillTemplateSelect();
+    setStatus('Modèles d\'en-tête enregistrés.', 'ok');
+  }
+
+  $('tpl-select').addEventListener('change', function () {
+    tplCurrent = tplWork.get(this.value);
+    renderTplFields();
+  });
+  $('tpl-unknown').addEventListener('change', function () { tplCurrent.unknown = this.value; tplChanged(); });
+  $('tpl-comments').addEventListener('change', function () { tplCurrent.comments = this.value; tplChanged(); });
+  $('tpl-add').addEventListener('click', function () {
+    tplCurrent.layout.push(H.field('occasion', 'keep'));
+    renderTplFields();
+    tplChanged();
+    var keys = $('tpl-fields').querySelectorAll('.tpl-field:not(.tpl-head) input[type="text"]');
+    if (keys.length) { keys[keys.length - 2].focus(); keys[keys.length - 2].select(); }
+  });
+  $('tpl-sep').addEventListener('click', function () {
+    tplCurrent.layout.push(H.separator());
+    renderTplFields();
+    tplChanged();
+  });
+  $('tpl-new').addEventListener('click', async function () {
+    var name = await askTplName('Nouveau modèle');
+    if (!name) return;
+    tplWork.templates.push({ name: name, layout: [H.field('name', 'keep')], order: [],
+                             unknown: 'keep', comments: 'keep' });
+    fillTplSelect(name);
+    fillTplMap();
+    tplChanged();
+  });
+  $('tpl-dup').addEventListener('click', async function () {
+    var name = await askTplName('Dupliquer', tplCurrent.name + ' (copie)');
+    if (!name) return;
+    var copy = H.cloneTemplate(tplCurrent);
+    copy.name = name;
+    tplWork.templates.push(copy);
+    fillTplSelect(name);
+    fillTplMap();
+    tplChanged();
+  });
+  $('tpl-rename').addEventListener('click', async function () {
+    var old = tplCurrent.name;
+    var name = await askTplName('Renommer', old);
+    if (!name) return;
+    tplCurrent.name = name;
+    if (tplWork.default === old) tplWork.default = name;
+    Object.keys(tplWork.officeMap).forEach(function (k) {
+      if (tplWork.officeMap[k] === old) tplWork.officeMap[k] = name;
+    });
+    fillTplSelect(name);
+    fillTplMap();
+    tplChanged();
+  });
+  $('tpl-delete').addEventListener('click', async function () {
+    if (tplWork.templates.length === 1) {
+      showModal({ title: 'Supprimer', body: 'Il faut garder au moins un modèle.' });
+      return;
+    }
+    var name = tplCurrent.name;
+    var r = await showModal({
+      title: 'Supprimer',
+      body: 'Supprimer le modèle « ' + name + ' » ?',
+      buttons: [{ label: 'Annuler', cls: '', value: 'no' },
+                { label: 'Supprimer', cls: 'danger', value: 'yes' }]
+    });
+    if (r !== 'yes') return;
+    tplWork.templates = tplWork.templates.filter(function (t) { return t.name !== name; });
+    if (tplWork.default === name) tplWork.default = tplWork.templates[0].name;
+    Object.keys(tplWork.officeMap).forEach(function (k) {
+      if (tplWork.officeMap[k] === name) delete tplWork.officeMap[k];
+    });
+    tplCurrent = null;
+    fillTplSelect(tplWork.default);
+    fillTplMap();
+    tplChanged();
+  });
+  $('tpl-default').addEventListener('click', function () {
+    tplWork.default = tplCurrent.name;
+    fillTplSelect(tplCurrent.name);
+    tplChanged();
+  });
+  $('tpl-reset').addEventListener('click', async function () {
+    var classic = H.classicTemplate();
+    var existing = tplWork.get(H.CLASSIC_NAME);
+    if (existing) {
+      var r = await showModal({
+        title: 'Rétablir Classique',
+        body: 'Remplacer le modèle « Classique » par celui d\'origine ?',
+        buttons: [{ label: 'Annuler', cls: '', value: 'no' },
+                  { label: 'Remplacer', cls: 'primary', value: 'yes' }]
+      });
+      if (r !== 'yes') return;
+      tplWork.templates[tplWork.templates.indexOf(existing)] = classic;
+    } else {
+      tplWork.templates.unshift(classic);
+    }
+    tplCurrent = null;
+    fillTplSelect(H.CLASSIC_NAME);
+    fillTplMap();
+    tplChanged();
+  });
+  $('tpl-export').addEventListener('click', function () {
+    try {
+      H.validateTemplate(tplCurrent);
+    } catch (e) {
+      $('tpl-error').textContent = e.message;
+      return;
+    }
+    var one = new H.Store([H.cloneTemplate(tplCurrent)], tplCurrent.name, {});
+    var safe = tplCurrent.name.replace(/[\\/:*?"<>|]+/g, '_');
+    downloadJson(JSON.stringify(one.toJson(), null, 2) + '\n', safe + '.json');
+    setStatus('Modèle « ' + tplCurrent.name + ' » exporté.', 'ok');
+  });
+  $('tpl-import').addEventListener('click', function () {
+    var input = $('tpl-file');
+    input.onchange = async function () {
+      var file = this.files[0];
+      this.value = '';
+      if (!file) return;
+      var incoming;
+      try {
+        incoming = H.storeFromJson(JSON.parse(await file.text()));
+      } catch (e) {
+        showModal({ title: 'Importer', body: 'Import impossible : ' + e.message });
+        return;
+      }
+      var added = incoming.templates.map(function (t) {
+        t.name = uniqueName(t.name);
+        tplWork.templates.push(t);
+        return t.name;
+      });
+      fillTplSelect(added[0]);
+      fillTplMap();
+      tplChanged();
+      setStatus('Modèles ajoutés : ' + added.join(', ') + ' (pas encore enregistrés).', 'ok');
+    };
+    input.click();
+  });
+  $('tpl-save').addEventListener('click', saveTemplates);
+  $('tpl-cancel').addEventListener('click', closeTemplatesDialog);
+  tplModal.addEventListener('cancel', function (e) {
+    e.preventDefault();
+    closeTemplatesDialog();
+  });
+
   /* ================= Fichiers ================= */
 
   function setFileName(name) {
@@ -1749,10 +2557,12 @@
   async function newFile() {
     state.fileHandle = null;
     state.fileFormat = null;
-    applyContent(NEW_GABC_TEMPLATE, 'nouveau.gabc');
+    // En-tete du modele d'en-tete par defaut (Classique au depart).
+    var text = await newGabcText();
+    applyContent(text, 'nouveau.gabc');
     // Meme regle que l'ouverture : un brouillon « nouveau.gabc »
     // plus recent que le gabarit est propose.
-    await proposeDraft('nouveau.gabc', NEW_GABC_TEMPLATE);
+    await proposeDraft('nouveau.gabc', text);
     setStatus('Nouveau fichier .gabc');
     syncNav();
   }
@@ -1787,6 +2597,7 @@
     state.dirFiles = [];
     state.dirLabel = '';
     resetParamsContext();
+    resetFolderTemplate();
   }
 
   $('btn-new').addEventListener('click', async function () {
@@ -1939,6 +2750,7 @@
   });
 
   async function loadDirectory(dirHandle, initialName) {
+    resetFolderTemplate();
     state.dirHandle = dirHandle;
     state.dirFiles = [];
     var jsonFiles = [];
@@ -2434,7 +3246,7 @@
 
   /* ---------- Menu « ⋯ » des petits ecrans ---------- */
 
-  // Sous 600 px, les actions secondaires (Dossier, Nettoyer, æ/œ,
+  // Sous 600 px, les actions secondaires (Dossier, En-tete, Nettoyer, æ/œ,
   // Style, JSON) sont deplacees dans le menu ; elles reviennent a leur
   // place au-dela. Deplacer les noeuds garde leurs ecouteurs.
   (function initToolbarMenu() {
@@ -2529,6 +3341,18 @@
   // Parametres : valeurs par defaut du schema.
   state.paramsCache = {};
   reloadParamWidgets();
+
+  // Premier affichage : en-tete du modele par defaut de l'utilisateur
+  // (le texte de depart est celui du modele Classique).
+  newGabcText().then(function (text) {
+    if (text === NEW_GABC_TEMPLATE || state.fileName || state.dirty ||
+        cm.getValue() !== NEW_GABC_TEMPLATE) return;
+    state.suppressChange = true;
+    cm.setValue(text);
+    cm.clearHistory();
+    state.suppressChange = false;
+    schedulePreview();
+  });
 
   // Warn si fermeture avec modifications.
   // Les reglages du panneau non enregistres comptent aussi.

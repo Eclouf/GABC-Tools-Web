@@ -172,3 +172,164 @@ test('loadStore : absent → Classique ; illisible → Classique et erreur', () 
   assert.equal(broken.defaultTemplate().name, 'Classique');
   assert.match(broken.loadError, /version/);
 });
+
+/* ---------- lot 6 : édition ligne à ligne ---------- */
+
+test('withValue : seule la ligne modifiée change, espace d\'origine gardé', () => {
+  const h = H.parseHeader('name: Ave;\n% c\nmode:8;\n');
+  assert.equal(H.withValue(h, 2, '7').text(), 'name: Ave;\n% c\nmode:7;\n');
+  assert.equal(H.withValue(h, 0, 'Salve').text(), 'name: Salve;\n% c\nmode:8;\n');
+  assert.throws(() => H.withValue(h, 1, 'x'));
+});
+
+test('withField / without : ajout avant les lignes vides finales, retrait', () => {
+  const h = H.parseHeader('name: Ave;\n\n');
+  assert.equal(H.withField(h, 'occasion', 'Pascha').text(), 'name: Ave;\noccasion: Pascha;\n\n');
+  assert.equal(H.without(h, 0).text(), '\n');
+});
+
+/* ---------- lot 6 : formulaire groupé ---------- */
+
+test('resolveWithForm : une seule question par champ, un seul formulaire', async () => {
+  const rounds = [];
+  const res = await H.resolveWithForm(H.classicTemplate(),
+    H.parseHeader('name: Ave;\noffice-part: Varia;\nmode: 1;\n'),
+    async (qs) => {
+      rounds.push(plain(qs.map((q) => q.key)));
+      return Object.fromEntries(qs.map((q) => [q.id, q.key === 'date' ? '2026' : '']));
+    });
+  assert.deepEqual(rounds, [['date', 'book', 'mode-differentia', 'commentary']]);
+  assert.match(res.text, /^date: 2026;$/m);
+});
+
+test('resolveWithForm : type d\'antienne demandé dans un second formulaire', async () => {
+  const rounds = [];
+  const res = await H.resolveWithForm(H.classicTemplate(), H.parseHeader(''),
+    async (qs) => {
+      rounds.push(plain(qs.map((q) => q.key)));
+      const out = {};
+      for (const q of qs) {
+        if (q.key === 'office-part') {
+          assert.equal(q.choices[1], 'Antiphona');
+          out[q.id] = 'Antiphona';
+        } else if (q.key === 'annotation') {
+          assert.ok(q.choices.includes('Ad Magnif.'));
+          out[q.id] = 'Ad Magnif.';
+        } else if (q.key === 'mode') out[q.id] = '8';
+        else if (q.key === 'mode-differentia') out[q.id] = 'G';
+        else out[q.id] = '';
+      }
+      return out;
+    });
+  assert.equal(rounds.length, 2);
+  assert.deepEqual(rounds[1], ['mode-differentia', 'annotation']);
+  assert.match(res.text, /annotation:Ad Magnif\.;\nannotation:8\. G;\nmode:8;\nmode-differentia:G;/);
+});
+
+test('resolveWithForm : même résultat que les questions une par une', async () => {
+  const answer = (key) => ({ name: 'Ave', 'office-part': 'Introitus', mode: '7' }[key] || '');
+  const one = await H.applyTemplate(H.classicTemplate(), H.parseHeader(''),
+    async (key) => answer(key));
+  const grouped = await H.resolveWithForm(H.classicTemplate(), H.parseHeader(''),
+    async (qs) => Object.fromEntries(qs.map((q) => [q.id, answer(q.key)])));
+  assert.equal(grouped.text, one.text);
+  assert.match(grouped.text, /annotation:Intr\.;\nannotation:7\.;/);
+});
+
+test('resolveWithForm : Annuler → HeaderCancelled', async () => {
+  await assert.rejects(
+    H.resolveWithForm(H.classicTemplate(), H.parseHeader(''), async () => null),
+    (e) => H.isCancel(e));
+});
+
+test('cleanGabc avec form : formulaire groupé, Annuler laisse le texte', async () => {
+  const { GABCCleaner: C, GABCHeader: H2 } = loadSiteScripts('gabc-header.js', 'cleaner.js');
+  const store = new H2.Store();
+  const src = 'name: Ave;\noffice-part: Varia;\nmode: 1;\n%%\n(c4) A(g) (::)\n';
+  let seen = null;
+  const out = await C.cleanGabc(src, null, null, {
+    store,
+    form: async (qs, ctx, name) => { seen = name; return {}; },
+  });
+  assert.equal(seen, 'Classique');
+  assert.match(out, /^name: Ave;/);
+  await assert.rejects(C.cleanGabc(src, null, null, { store, form: async () => null }),
+    (e) => C.isCancel(e));
+});
+
+/* ---------- lot 6 : enregistrement ---------- */
+
+function memStorage(init) {
+  const data = Object.assign({}, init);
+  return {
+    data,
+    getItem: (k) => (k in data ? data[k] : null),
+    setItem: (k, v) => { data[k] = String(v); },
+  };
+}
+
+test('saveStore / loadStore : aller-retour, copie .bak', () => {
+  const mem = memStorage();
+  const store = new H.Store();
+  store.templates.push(H.templateFromJson({ name: 'Hymne', layout: [{ key: 'name' }] }));
+  store.default = 'Hymne';
+  store.officeMap = { Hymnus: 'Hymne' };
+  H.saveStore(store, mem);
+  const back = H.loadStore(mem);
+  assert.deepEqual(plain(back.names()), ['Classique', 'Hymne']);
+  assert.equal(back.default, 'Hymne');
+  assert.equal(back.select(H.parseHeader('office-part: Hymnus;\n')).name, 'Hymne');
+  assert.deepEqual(plain(back.toJson()), plain(store.toJson()));
+  assert.equal(mem.data['gabc-header-templates.bak'], undefined);
+  H.saveStore(back, mem);
+  assert.ok(mem.data['gabc-header-templates.bak']);
+});
+
+test('saveStore : refuse d\'écraser des modèles illisibles sans confirmation', () => {
+  const mem = memStorage({ 'gabc-header-templates': '{pas du json' });
+  assert.throws(() => H.saveStore(new H.Store(), mem), /illisibles/);
+  H.saveStore(new H.Store(), mem, { overwriteUnreadable: true });
+  assert.equal(mem.data['gabc-header-templates.bak'], '{pas du json');
+  assert.equal(H.loadStore(mem).loadError, '');
+});
+
+test('saveStore : refuse un modèle invalide ou deux noms identiques', () => {
+  const mem = memStorage();
+  const s = new H.Store();
+  s.templates.push(H.cloneTemplate(s.templates[0]));
+  assert.throws(() => H.saveStore(s, mem), /même nom/);
+  const t = new H.Store();
+  t.templates[0].layout = t.templates[0].layout.filter((fl) => fl.key !== 'name');
+  assert.throws(() => H.saveStore(t, mem), /name/);
+  assert.equal(mem.data['gabc-header-templates'], undefined);
+});
+
+test('JSON : le fichier d\'exemple du bureau (docs/en-tetes.md) se relit à l\'identique', () => {
+  const desktop = {
+    version: 1, default: 'Antienne', office_map: { Antiphona: 'Antienne' },
+    templates: [{
+      name: 'Antienne',
+      layout: [
+        { key: 'name', default: '{fichier}', behavior: 'ask' },
+        { key: 'office-part', default: 'Antiphona', behavior: 'keep' },
+        { separator: true },
+        { key: 'annotation', default: '', behavior: 'compute', space: false },
+        { key: 'annotation', default: '', behavior: 'compute', space: false },
+        { key: 'mode', default: '', behavior: 'ask', space: false },
+        { key: 'mode-differentia', default: '', behavior: 'compute', space: false },
+        { key: 'transcriber', default: 'Abbé X', behavior: 'force' },
+      ],
+      unknown: 'keep', comments: 'keep',
+    }],
+  };
+  assert.deepEqual(plain(H.storeFromJson(desktop).toJson()), desktop);
+});
+
+test('clone : copie de travail indépendante', () => {
+  const s = new H.Store();
+  const c = s.clone();
+  c.templates[0].layout[0].default = 'changé';
+  c.templates[0].name = 'Autre';
+  assert.equal(s.templates[0].name, 'Classique');
+  assert.equal(s.templates[0].layout[0].default, '');
+});

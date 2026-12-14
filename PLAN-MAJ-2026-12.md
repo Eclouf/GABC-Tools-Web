@@ -261,6 +261,14 @@ Chaque lot fait l'objet d'un commit, ou d'une PR, et se teste séparément. L'or
 
 ### Lot 6 : modèles d'en-tête (port de la fonction du bureau), environ 4 à 5 j
 
+> **Fait le 14/12/2026** (branche `lot0-tests`). `npm test` lance 109 tests et le test de fumée.
+> - 6.1 : le cœur avait été porté au lot 2. S'y ajoutent l'édition ligne à ligne (`withValue`, `withField`, `without`) et l'export JSON des modèles.
+> - 6.2 : `saveStore` copie l'ancienne valeur dans `gabc-header-templates.bak` et refuse d'écraser des modèles illisibles sans confirmation. Le JSON d'exemple de `docs/en-tetes.md` se relit à l'identique.
+> - 6.3 : `resolveWithForm`, comme au bureau. Un second formulaire n'apparaît que pour les questions qui dépendent d'une réponse. Le site ne nettoie pas un dossier entier d'un coup : le modèle est donc demandé au premier « Nettoyer » dans un dossier, puis gardé pour tous ses fichiers jusqu'au changement de dossier.
+> - 6.4 : « Nouveau » et la page vierge partent du modèle par défaut.
+> - 6.5 : le panneau En-tête est une fenêtre (« En-tête… »), lisible aussi sur mobile. La fenêtre « Modèles… » reprend l'onglet En-têtes des Paramètres du bureau : liste, champs, office-part, aperçu, import et export. Les champs deviennent des cartes sur petit écran.
+> - 6.6 : bouton `<clear>` ajouté.
+
 À commencer après 2.13. Références au bureau : `docs/en-tetes.md`, `core/header_templates.py`, `core/gabc_header.py`, `views/header_form.py` et `views/settings_dialog.py`.
 
 | # | Tâche | Taille |

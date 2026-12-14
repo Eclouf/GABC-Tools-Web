@@ -7,7 +7,7 @@
 <link rel="icon" type="image/svg+xml" href="assets/img/logo.svg">
 <link rel="stylesheet" href="assets/vendor/codemirror/codemirror.min.css?v=17">
 <link rel="stylesheet" href="assets/css/gabc-themes.css?v=17">
-<link rel="stylesheet" href="assets/css/style.css?v=23">
+<link rel="stylesheet" href="assets/css/style.css?v=24">
 </head>
 <body class="editor-page" data-view="code">
 
@@ -51,7 +51,8 @@
     </div>
   </div>
   <span class="spacer"></span>
-  <button class="btn tb-secondary" id="btn-clean" title="Nettoyer le GABC (CleanGABC)">Nettoyer</button>
+  <button class="btn tb-secondary" id="btn-header" title="En-tête du document : champs, modèle d'en-tête">En-tête…</button>
+  <button class="btn tb-secondary" id="btn-clean" title="Nettoyer le GABC : en-tête selon le modèle, puis corps de la partition">Nettoyer</button>
   <label class="opt-check tb-secondary" title="Au nettoyage, remplacer ae par æ et oe par œ (désactivé : Raphael, Israel, poeta restent intacts)"><input type="checkbox" id="opt-ligatures"> æ/œ</label>
   <button class="btn tb-desktop" id="btn-preview" aria-pressed="false" title="Afficher/masquer l'aperçu du score">Aperçu</button>
   <button class="btn tb-desktop" id="btn-symbols" aria-pressed="false" title="Palette de symboles GABC">Symboles</button>
@@ -172,6 +173,91 @@
   </div>
 </dialog>
 
+<!-- En-tete du document (port du panneau En-tete du bureau) -->
+<dialog class="modal-dlg" id="header-modal" aria-labelledby="header-title">
+  <div class="modal modal-wide hdr-modal">
+    <h2 id="header-title">En-tête du document</h2>
+    <div class="modal-body">
+      <div class="hdr-tools">
+        <label for="hdr-template">Modèle</label>
+        <select id="hdr-template" title="Modèle appliqué par « Appliquer » et par « Nettoyer » : automatique (selon l'office-part du document) ou un modèle précis"></select>
+        <button class="btn small primary" id="hdr-apply" title="Réécrit l'en-tête selon le modèle. Le corps de la partition n'est pas touché ; Ctrl+Z dans l'éditeur annule.">Appliquer le modèle</button>
+        <button class="btn small" id="hdr-manage" title="Créer, modifier, importer ou exporter les modèles d'en-tête">Modèles…</button>
+      </div>
+      <p class="hdr-message" id="hdr-message" role="status" hidden></p>
+      <div class="hdr-fields" id="hdr-fields"></div>
+      <div class="hdr-add">
+        <input type="text" id="hdr-add-key" list="hdr-keys" autocomplete="off" spellcheck="false"
+               placeholder="Clé : occasion, author…" aria-label="Clé du champ à ajouter">
+        <button class="btn small" id="hdr-add">Ajouter le champ</button>
+      </div>
+      <p class="modal-note">Modifier une valeur réécrit seulement sa ligne ; Ctrl+Z dans l'éditeur annule. Une valeur sur plusieurs lignes (<code>;;</code>) se modifie dans le texte.</p>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="hdr-close">Fermer</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- Modeles d'en-tete (port de l'onglet En-tetes des Parametres du bureau) -->
+<dialog class="modal-dlg" id="tpl-modal" aria-labelledby="tpl-title">
+  <div class="modal modal-wide tpl-modal">
+    <h2 id="tpl-title">Modèles d'en-tête</h2>
+    <div class="modal-body">
+      <p class="tpl-warn" id="tpl-warn" role="alert" hidden></p>
+      <div class="tpl-bar">
+        <label for="tpl-select">Modèle</label>
+        <select id="tpl-select"></select>
+      </div>
+      <div class="tpl-actions">
+        <button class="btn small" id="tpl-new">Nouveau</button>
+        <button class="btn small" id="tpl-dup">Dupliquer</button>
+        <button class="btn small" id="tpl-rename">Renommer</button>
+        <button class="btn small" id="tpl-delete">Supprimer</button>
+        <button class="btn small" id="tpl-default" title="Modèle utilisé pour un nouveau fichier et quand aucun autre ne s'applique">Par défaut ★</button>
+        <button class="btn small" id="tpl-import" title="Ajouter les modèles d'un fichier JSON (exporté par le site ou par gabc-tools)">Importer…</button>
+        <button class="btn small" id="tpl-export" title="Télécharger ce modèle en JSON (lisible par gabc-tools)">Exporter…</button>
+        <button class="btn small" id="tpl-reset" title="Remet le modèle « Classique » d'origine (les autres modèles ne sont pas touchés)">Rétablir Classique</button>
+      </div>
+      <h3 class="tpl-h">Champs, dans l'ordre de l'en-tête</h3>
+      <div class="tpl-fields" id="tpl-fields"></div>
+      <div class="tpl-row-actions">
+        <button class="btn small" id="tpl-add">Ajouter un champ</button>
+        <button class="btn small" id="tpl-sep">Ajouter une ligne vide</button>
+      </div>
+      <div class="tpl-opts">
+        <label>Champs absents du modèle
+          <select id="tpl-unknown"><option value="keep">Conservés en fin d'en-tête</option><option value="drop">Supprimés</option></select>
+        </label>
+        <label>Commentaires « % »
+          <select id="tpl-comments"><option value="keep">Conservés en fin d'en-tête</option><option value="drop">Supprimés</option></select>
+        </label>
+      </div>
+      <p class="modal-note">
+        <b>Conserver</b> : valeur du fichier, sinon la valeur par défaut. <b>Demander</b> : valeur du fichier, sinon demandée.
+        <b>Forcer</b> : toujours la valeur par défaut. <b>Calculer</b> : règle intégrée (language, mode-differentia, annotation).
+        Variables : <code>{fichier}</code>, <code>{date}</code>, <code>{annee}</code> ou la valeur d'un autre champ (<code>{mode}</code>…).
+        Au plus deux champs « annotation ».
+      </p>
+      <p class="tpl-error" id="tpl-error" role="alert"></p>
+      <h3 class="tpl-h">Aperçu sur un en-tête d'exemple</h3>
+      <pre class="tpl-preview" id="tpl-preview"></pre>
+      <details class="tpl-map">
+        <summary>Modèle selon l'office-part</summary>
+        <p class="modal-note">Modèle appliqué quand aucun modèle n'est imposé, selon l'office-part déjà présent dans le fichier.</p>
+        <div class="tpl-map-grid" id="tpl-map"></div>
+      </details>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="tpl-cancel">Annuler</button>
+      <button class="btn primary" id="tpl-save">Enregistrer</button>
+    </div>
+  </div>
+</dialog>
+
+<datalist id="hdr-keys"></datalist>
+<input type="file" id="tpl-file" accept=".json,application/json" hidden>
+
 <!-- Repli sans File System Access : selecteurs de fichiers caches -->
 <input type="file" id="file-input" accept=".gabc,.tex,.json" hidden>
 <input type="file" id="dir-input" webkitdirectory hidden>
@@ -180,12 +266,12 @@
 <script src="assets/vendor/codemirror/codemirror.min.js?v=17"></script>
 <script src="assets/js/gabc-mode.js?v=17"></script>
 <script src="assets/js/preview.js?v=27"></script>
-<script src="assets/js/palette-data.js?v=17"></script>
+<script src="assets/js/palette-data.js?v=18"></script>
 <script src="assets/js/params-data.js?v=24"></script>
 <script src="assets/js/textfile.js?v=1"></script>
-<script src="assets/js/gabc-header.js?v=1"></script>
-<script src="assets/js/cleaner.js?v=18"></script>
+<script src="assets/js/gabc-header.js?v=2"></script>
+<script src="assets/js/cleaner.js?v=19"></script>
 <script src="assets/js/gregobase.js?v=22"></script>
-<script src="assets/js/editor.js?v=29"></script>
+<script src="assets/js/editor.js?v=30"></script>
 </body>
 </html>

@@ -17,7 +17,12 @@
  * Options : { ligatures: bool (ae -> æ, oe -> œ ; faux par defaut),
  *             fileName: nom du fichier (variable {fichier}),
  *             store: modeles (sinon GABCHeader.loadStore()),
- *             template: nom du modele impose }.
+ *             template: nom du modele impose,
+ *             form(questions, contexte, nomModele) -> Promise<{id:
+ *               reponse} | null> : valeurs manquantes demandees
+ *               ensemble (sinon ask/choose une par une),
+ *             onNotes(notes, nomModele) : remarques (annotation en
+ *               trop retiree...) }.
  *
  * Differences voulues avec le bureau : « * » (JS) au lieu de « \* »
  * (TeX) devant une barre (decision D2) ; ligatures facultatives (D3) ;
@@ -204,8 +209,22 @@
       return String(answer);
     }
 
-    var result = await H.applyTemplate(tpl, header, askField,
-                                       H.defaultContext(options.fileName));
+    var context = H.defaultContext(options.fileName);
+    var result;
+    if (options.form) {
+      // Formulaire groupe : toutes les valeurs manquantes d'un coup.
+      try {
+        result = await H.resolveWithForm(tpl, header, function (questions, ctx) {
+          return options.form(questions, ctx, tpl.name);
+        }, context);
+      } catch (e) {
+        if (H.isCancel(e)) throw CleanCancelled();
+        throw e;
+      }
+    } else {
+      result = await H.applyTemplate(tpl, header, askField, context);
+    }
+    if (options.onNotes && result.notes.length) options.onNotes(result.notes, tpl.name);
     var mode = result.value('mode');
     var diff = result.value('mode-differentia');
     after = normalizeBody(after, mode, diff, options);

@@ -1,10 +1,11 @@
 /* En-tete GABC : lecture fidele et modeles d'en-tete.
  *
  * Port JavaScript de gabc-tools (core/gabc_header.py et
- * core/header_templates.py) : seul le « coeur » est porte (lecture de
- * l'en-tete, modele Classique, choix du modele selon l'office-part,
- * application d'un modele). La gestion des modeles dans l'interface
- * viendra plus tard (lot 6 du plan).
+ * core/header_templates.py) : lecture de l'en-tete, edition ligne a
+ * ligne, modele Classique, choix du modele selon l'office-part,
+ * application d'un modele (questions une par une ou formulaire
+ * groupe), modeles de l'utilisateur dans localStorage (meme JSON
+ * version 1 que header-templates.json du bureau).
  *
  * L'en-tete est tout ce qui precede le premier « %% ». Il est lu en
  * une liste ordonnee d'entrees (champs « cle: valeur; », lignes vides,
@@ -128,6 +129,41 @@
     var sep = space === false ? ':' : ': ';
     var end = value.indexOf('\n') >= 0 ? ';;' : ';';
     return key + sep + value + end;
+  }
+
+  /* ---------- Edition ligne a ligne (panneau En-tete) ---------- */
+
+  // Vrai si la ligne d'origine a un espace apres « : ».
+  function hasSpace(raw) {
+    var m = /^\s*[A-Za-z0-9_-]+\s*:(\s?)/.exec(raw);
+    return !!(m && m[1]);
+  }
+
+  // Copie de `header` ou l'entree `index` (un champ) prend `value`.
+  // Seule cette ligne est reecrite ; le reste garde son texte.
+  function withValue(header, index, value) {
+    var entries = header.entries.slice();
+    var e = entries[index];
+    if (!e || e.kind !== FIELD) throw new Error('pas un champ');
+    entries[index] = entry(FIELD, formatField(e.key, value, hasSpace(e.raw)), e.key, value);
+    return new Header(entries);
+  }
+
+  // Copie de `header` avec le champ ajoute apres le dernier champ
+  // (avant les lignes vides finales).
+  function withField(header, key, value) {
+    value = value || '';
+    var entries = header.entries.slice();
+    var pos = entries.length;
+    while (pos > 0 && entries[pos - 1].kind === BLANK) pos--;
+    entries.splice(pos, 0, entry(FIELD, formatField(key, value), key, value));
+    return new Header(entries);
+  }
+
+  function without(header, index) {
+    var entries = header.entries.slice();
+    entries.splice(index, 1);
+    return new Header(entries);
   }
 
   /* ---------- Modeles (core/header_templates.py) ---------- */
@@ -265,6 +301,33 @@
     };
     validateTemplate(tpl);
     return tpl;
+  }
+
+  // JSON du bureau : seuls les attributs utiles sont ecrits.
+  function templateToJson(tpl) {
+    var out = {
+      name: tpl.name,
+      layout: tpl.layout.map(function (fl) {
+        if (fl.separator) return { separator: true };
+        var o = { key: fl.key, default: fl.default, behavior: fl.behavior };
+        if (fl.label) o.label = fl.label;
+        if (fl.space === false) o.space = false;
+        if (fl.choices) o.choices = fl.choices;
+        return o;
+      }),
+      unknown: tpl.unknown, comments: tpl.comments
+    };
+    if (tpl.order && tpl.order.length) out.order = tpl.order.slice();
+    return out;
+  }
+
+  function cloneTemplate(tpl) {
+    return {
+      name: tpl.name,
+      layout: tpl.layout.map(function (fl) { return Object.assign({}, fl); }),
+      order: (tpl.order || []).slice(),
+      unknown: tpl.unknown, comments: tpl.comments
+    };
   }
 
   /* ---------- Application ---------- */
@@ -465,6 +528,51 @@
       .then(function (res) { return res.text; });
   }
 
+  /* ---------- Formulaire groupe (resolve_with_form du bureau) ---------- */
+
+  function HeaderCancelled() {
+    var e = new Error('Saisie de l\'en-tête annulée');
+    e.name = 'HeaderCancelled';
+    return e;
+  }
+
+  function questionId(key, label) { return key + '\u0000' + label; }
+
+  /* Comme applyTemplate, mais les valeurs manquantes sont demandees
+   * ensemble : form(questions, context) -> Promise<{id: reponse} | null>.
+   * Une question = {id, key, label, choices: [libelles] (vide = saisie
+   * libre)}. Certaines questions dependent d'une reponse (type
+   * d'antienne apres « Antiphona ») : on resout avec les reponses
+   * connues, on pose les questions restantes, et on recommence.
+   * Rejette HeaderCancelled si form renvoie null. */
+  async function resolveWithForm(tpl, header, form, context, maxRounds) {
+    var answers = {};
+    context = Object.assign({}, context || {});
+    maxRounds = maxRounds || 6;
+    for (var round = 0; round < maxRounds; round++) {
+      var pending = [];
+      var ask = async function (key, label, choices) {
+        var id = questionId(key, label);
+        if (Object.prototype.hasOwnProperty.call(answers, id)) return answers[id];
+        if (!pending.some(function (q) { return q.id === id; })) {
+          var labels = choices ? Object.keys(choices)
+            .sort(function (a, b) { return a - b; })
+            .map(function (k) { return choices[k]; }) : [];
+          pending.push({ id: id, key: key, label: label, choices: labels });
+        }
+        return '';
+      };
+      var result = await applyTemplate(tpl, header, ask, context);
+      if (!pending.length) return result;
+      var got = await form(pending, context);
+      if (!got) throw HeaderCancelled();
+      pending.forEach(function (q) {
+        answers[q.id] = got[q.id] == null ? '' : String(got[q.id]);
+      });
+    }
+    throw TemplateError('trop de questions successives pour ce modèle');
+  }
+
   /* ---------- Collection de modeles ---------- */
 
   function Store(templates, dflt, officeMap, loadError) {
@@ -481,6 +589,23 @@
   };
   Store.prototype.defaultTemplate = function () {
     return this.get(this.default) || this.templates[0];
+  };
+  Store.prototype.names = function () {
+    return this.templates.map(function (t) { return t.name; });
+  };
+  Store.prototype.toJson = function () {
+    return {
+      version: FORMAT_VERSION, default: this.default,
+      office_map: Object.assign({}, this.officeMap),
+      templates: this.templates.map(templateToJson)
+    };
+  };
+  // Copie de travail (fenetre des modeles : rien n'est ecrit avant
+  // « Enregistrer »).
+  Store.prototype.clone = function () {
+    var s = new Store(this.templates.map(cloneTemplate), this.default,
+                      Object.assign({}, this.officeMap), this.loadError);
+    return s;
   };
   // Modele choisi a la main, sinon celui de l'office-part, sinon defaut.
   Store.prototype.select = function (header, explicit) {
@@ -527,7 +652,7 @@
   function loadStore(storage) {
     var raw = null;
     try {
-      storage = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+      storage = storageOf(storage);
       raw = storage ? storage.getItem(STORE_KEY) : null;
     } catch (e) { raw = null; }
     if (!raw) return new Store();
@@ -538,21 +663,86 @@
     }
   }
 
+  function storageOf(storage) {
+    try {
+      return storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+    } catch (e) { return null; }
+  }
+
+  /* Enregistre les modeles. L'ancienne valeur est copiee sous
+   * STORE_KEY + '.bak'. Une valeur presente mais illisible n'est
+   * remplacee qu'avec opts.overwriteUnreadable (confirmation). */
+  function saveStore(store, storage, opts) {
+    opts = opts || {};
+    storage = storageOf(storage);
+    if (!storage) throw TemplateError('stockage du navigateur indisponible');
+    store.templates.forEach(validateTemplate);
+    var names = store.names();
+    if (names.some(function (n, i) { return names.indexOf(n) !== i; })) {
+      throw TemplateError('deux modèles portent le même nom');
+    }
+    if (!store.get(store.default)) {
+      throw TemplateError('modèle par défaut inconnu : ' + store.default);
+    }
+    var old = storage.getItem(STORE_KEY);
+    if (old && !opts.overwriteUnreadable) {
+      try { storeFromJson(JSON.parse(old)); } catch (e) {
+        throw TemplateError('les modèles enregistrés sont illisibles (' + e.message +
+                            ') : confirmation nécessaire avant de les remplacer');
+      }
+    }
+    var text = JSON.stringify(store.toJson(), null, 2) + '\n';
+    if (old) storage.setItem(STORE_KEY + '.bak', old);
+    storage.setItem(STORE_KEY, text);
+    store.loadError = '';
+    return text;
+  }
+
+  // Cles GABC proposees dans les listes (une cle libre reste possible).
+  var KNOWN_KEYS = [
+    'name', 'date', 'book', 'language', 'office-part', 'annotation',
+    'mode', 'mode-differentia', 'commentary', 'occasion', 'meter',
+    'author', 'arranger', 'transcriber', 'transcription-date',
+    'manuscript', 'manuscript-reference', 'manuscript-storage-place',
+    'gabc-copyright', 'score-copyright', 'user-notes',
+    'centering-scheme', 'initial-style'
+  ];
+
   window.GABCHeader = {
     OFFICE: OFFICE, ANT: ANT, REP: REP, ANO: ANO,
+    CHOICE_TABLES: CHOICE_TABLES,
+    BEHAVIORS: BEHAVIORS,
+    COMPUTED_KEYS: COMPUTED_KEYS,
+    MAX_OCCURRENCES: MAX_OCCURRENCES,
+    KNOWN_KEYS: KNOWN_KEYS,
+    KEY_OK: KEY_OK,
+    CLASSIC_NAME: CLASSIC_NAME,
+    FIELD: FIELD,
     splitGabc: splitGabc,
     parseHeader: parseHeader,
     formatField: formatField,
+    hasSpace: hasSpace,
+    withValue: withValue,
+    withField: withField,
+    without: without,
     classicTemplate: classicTemplate,
     validateTemplate: validateTemplate,
     templateFromJson: templateFromJson,
+    templateToJson: templateToJson,
+    cloneTemplate: cloneTemplate,
+    templateKeys: templateKeys,
+    field: f,
+    separator: sep,
     expand: expand,
     defaultContext: defaultContext,
     applyTemplate: applyTemplate,
+    resolveWithForm: resolveWithForm,
+    isCancel: function (e) { return !!e && e.name === 'HeaderCancelled'; },
     newHeader: newHeader,
     Store: Store,
     storeFromJson: storeFromJson,
     loadStore: loadStore,
+    saveStore: saveStore,
     STORE_KEY: STORE_KEY
   };
 })();

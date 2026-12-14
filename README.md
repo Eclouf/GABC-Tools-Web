@@ -110,7 +110,9 @@ desktop; HTML/JS on the web).
   æ/œ ligatures are optional (toolbar checkbox, off by default).
 - `gabc-header.js` — port of `core/gabc_header.py` and
   `core/header_templates.py`: header parsing (unknown fields kept),
-  Classique template, rules (language, mode-differentia, annotation).
+  line-by-line edits, Classique template, rules (language,
+  mode-differentia, annotation), grouped form (`resolveWithForm`),
+  user templates in `localStorage` (`saveStore` / `loadStore`).
 - `textfile.js` — port of `core/textfile.py`: UTF-8, falling back to
   Windows-1252; BOM and CRLF are kept on save.
 
@@ -136,6 +138,17 @@ context (`ChantContext`) before pagination.
   proxy `gregobase.selapa.net` (GregoBase sends no CORS headers). The
   JS tries static first, then the proxy as a fallback — search works
   with or without a server, and with or without generated files.
+- **Header templates** — same feature as the desktop app
+  (`docs/en-tetes.md` in gabc-tools). **En-tête…** shows the document's
+  header fields (an edit rewrites only that line; Ctrl+Z undoes it) and
+  applies a template; **Modèles…** creates, edits, imports and exports
+  templates. They are stored in the browser (`localStorage` key
+  `gabc-header-templates`, previous value kept as
+  `gabc-header-templates.bak`) in the desktop's `header-templates.json`
+  format, version 1: a template exported from either side can be
+  imported into the other. Missing values are asked in one form; the
+  cleaner asks for the template once per opened folder. **Nouveau**
+  starts from the default template.
 
 ### GregoBase data (generation)
 

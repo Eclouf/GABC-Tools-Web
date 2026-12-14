@@ -123,6 +123,7 @@
       ["<tt>", "<tt>¦</tt>", "Machine à écrire <tt>", "pair"],
       ["<c>", "<c>¦</c>", "Couleur <c>", "pair"],
       ["<v>", "<v>¦</v>", "Symbole <v>", "pair"],
+      ["<clear>", "<clear>", "Balise <clear>", "raw"],
       ["[cs:]", "[cs:¦]", "Annotation cs", "pair"],
       ["[alt:]", "[alt:¦]", "Annotation alt", "pair"],
     ]],
