@@ -32,6 +32,12 @@
 (function () {
   'use strict';
 
+  // Traduction (assets/js/i18n.js) ; sans lui (tests Node), texte source.
+  function tr(s, v) {
+    if (window.GABCI18n) return window.GABCI18n.t(s, v);
+    return v ? s.replace(/\{(\w+)\}/g, function (a, k) { return k in v ? v[k] : a; }) : s;
+  }
+
   /* ---------- Offices (core/offices.py) ---------- */
 
   var OFFICE = {1:"Alleluia",2:"Antiphona",3:"Canticum",4:"Communio",5:"Graduale",6:"Hymnus",7:"Improperia",8:"Introitus",9:"Kyriale",10:"Offertorium",11:"Toni Communes",12:"Prosa",13:"Praefationes",14:"Psalmus",15:"Responsorium breve",16:"Responsorium",17:"Rhythmus",18:"Sequentia",19:"Supplicatio",20:"Tropa",21:"Tractus",22:"Varia"};
@@ -237,57 +243,57 @@
 
   // Leve TemplateError au premier probleme trouve.
   function validateTemplate(tpl) {
-    if (!tpl.name) throw TemplateError('modèle sans nom');
+    if (!tpl.name) throw TemplateError(tr('modèle sans nom'));
     if (['keep', 'drop'].indexOf(tpl.unknown) < 0 ||
         ['keep', 'drop'].indexOf(tpl.comments) < 0) {
-      throw TemplateError(tpl.name + ' : option keep/drop invalide');
+      throw TemplateError(tr('{name} : option keep/drop invalide', { name: tpl.name }));
     }
     var keys = templateKeys(tpl);
     if (keys.indexOf('name') < 0) {
-      throw TemplateError(tpl.name + ' : le champ « name » est obligatoire');
+      throw TemplateError(tr('{name} : le champ « name » est obligatoire', { name: tpl.name }));
     }
     tpl.layout.forEach(function (fl) {
       if (fl.separator) return;
-      if (!KEY_OK.test(fl.key)) throw TemplateError(tpl.name + ' : clé invalide ' + fl.key);
+      if (!KEY_OK.test(fl.key)) throw TemplateError(tr('{name} : clé invalide {key}', { name: tpl.name, key: fl.key }));
       if (BEHAVIORS.indexOf(fl.behavior) < 0) {
-        throw TemplateError(tpl.name + ' : comportement inconnu ' + fl.behavior);
+        throw TemplateError(tr('{name} : comportement inconnu {behavior}', { name: tpl.name, behavior: fl.behavior }));
       }
       if (fl.behavior === 'compute' && COMPUTED_KEYS.indexOf(fl.key) < 0) {
-        throw TemplateError(tpl.name + ' : pas de règle de calcul pour « ' + fl.key + ' »');
+        throw TemplateError(tr('{name} : pas de règle de calcul pour « {key} »', { name: tpl.name, key: fl.key }));
       }
       if (fl.choices && !CHOICE_TABLES[fl.choices]) {
-        throw TemplateError(tpl.name + ' : liste de choix inconnue ' + fl.choices);
+        throw TemplateError(tr('{name} : liste de choix inconnue {choices}', { name: tpl.name, choices: fl.choices }));
       }
       if (fl.default.indexOf(';') >= 0 || fl.default.indexOf('\n') >= 0) {
-        throw TemplateError(tpl.name + ' : « ; » et sauts de ligne interdits ' +
-                            'dans la valeur par défaut de « ' + fl.key + ' »');
+        throw TemplateError(tr('{name} : « ; » et sauts de ligne interdits dans la valeur par défaut de « {key} »',
+                               { name: tpl.name, key: fl.key }));
       }
     });
     Object.keys(MAX_OCCURRENCES).forEach(function (key) {
       if (fieldsFor(tpl, key).length > MAX_OCCURRENCES[key]) {
-        throw TemplateError(tpl.name + ' : au plus ' + MAX_OCCURRENCES[key] +
-                            ' champs « ' + key + ' »');
+        throw TemplateError(tr('{name} : au plus {max} champs « {key} »',
+                               { name: tpl.name, max: MAX_OCCURRENCES[key], key: key }));
       }
     });
     (tpl.order || []).forEach(function (key) {
       if (keys.indexOf(key) < 0) {
-        throw TemplateError(tpl.name + ' : « ' + key +
-                            ' » est dans l\'ordre mais pas dans les champs');
+        throw TemplateError(tr('{name} : « {key} » est dans l\'ordre mais pas dans les champs',
+                               { name: tpl.name, key: key }));
       }
     });
   }
 
   function templateFromJson(data) {
     if (!data || typeof data !== 'object' || Array.isArray(data)) {
-      throw TemplateError('modèle illisible');
+      throw TemplateError(tr('modèle illisible'));
     }
-    if (!Array.isArray(data.layout)) throw TemplateError('modèle sans liste de champs');
+    if (!Array.isArray(data.layout)) throw TemplateError(tr('modèle sans liste de champs'));
     var order = data.order || [];
-    if (!Array.isArray(order)) throw TemplateError('ordre de résolution illisible');
+    if (!Array.isArray(order)) throw TemplateError(tr('ordre de résolution illisible'));
     var tpl = {
       name: String(data.name || '').trim(),
       layout: data.layout.map(function (d) {
-        if (!d || typeof d !== 'object') throw TemplateError('champ de modèle illisible');
+        if (!d || typeof d !== 'object') throw TemplateError(tr('champ de modèle illisible'));
         if (d.separator) return sep();
         return f(String(d.key || ''), String(d.behavior || 'keep'), {
           default: String(d.default || ''), label: String(d.label || ''),
@@ -388,7 +394,7 @@
 
   Resolver.prototype.resolve = async function (key) {
     if (this.done[key]) return this.done[key];
-    if (this.busy[key]) throw TemplateError('dépendance circulaire sur « ' + key + ' »');
+    if (this.busy[key]) throw TemplateError(tr('dépendance circulaire sur « {key} »', { key: key }));
     this.busy[key] = true;
     var slots = fieldsFor(this.tpl, key);
     var existing = this.header ? this.header.values(key) : [];
@@ -440,10 +446,10 @@
         return [first, second];
       }
       if (office === 'Antiphona') {
-        return [await r.ask('annotation', 'Type d\'antienne', ANT), mode + '. ' + diff];
+        return [await r.ask('annotation', tr('Type d\'antienne'), ANT), mode + '. ' + diff];
       }
       if (office === 'Responsorium') {
-        return [await r.ask('annotation', 'Type de répons', REP), mode + '.'];
+        return [await r.ask('annotation', tr('Type de répons'), REP), mode + '.'];
       }
       if (Object.prototype.hasOwnProperty.call(ANO, office)) {
         return [ANO[office], diff ? mode + '. ' + diff : mode + '.'];
@@ -486,8 +492,8 @@
           if (tpl.unknown !== 'keep') return;
           var limit = MAX_OCCURRENCES[e.key];
           if (limit !== undefined && (written[e.key] || 0) >= limit) {
-            notes.push('« ' + e.key + ': ' + e.value + '; » retiré : au plus ' +
-                       limit + ' lignes « ' + e.key + ' »');
+            notes.push(tr('« {key}: {value}; » retiré : au plus {limit} lignes « {key} »',
+                          { key: e.key, value: e.value, limit: limit }));
             return;
           }
           written[e.key] = (written[e.key] || 0) + 1;
@@ -531,7 +537,7 @@
   /* ---------- Formulaire groupe (resolve_with_form du bureau) ---------- */
 
   function HeaderCancelled() {
-    var e = new Error('Saisie de l\'en-tête annulée');
+    var e = new Error(tr('Saisie de l\'en-tête annulée'));
     e.name = 'HeaderCancelled';
     return e;
   }
@@ -570,7 +576,7 @@
         answers[q.id] = got[q.id] == null ? '' : String(got[q.id]);
       });
     }
-    throw TemplateError('trop de questions successives pour ce modèle');
+    throw TemplateError(tr('trop de questions successives pour ce modèle'));
   }
 
   /* ---------- Collection de modeles ---------- */
@@ -611,7 +617,7 @@
   Store.prototype.select = function (header, explicit) {
     if (explicit) {
       var t = this.get(explicit);
-      if (!t) throw TemplateError('modèle inconnu : ' + explicit);
+      if (!t) throw TemplateError(tr('modèle inconnu : {name}', { name: explicit }));
       return t;
     }
     var office = header ? String(header.get('office-part', '')).trim() : '';
@@ -623,22 +629,22 @@
   // Meme JSON que header-templates.json du bureau (version 1).
   function storeFromJson(data) {
     if (!data || typeof data !== 'object' || Array.isArray(data)) {
-      throw TemplateError('fichier de modèles illisible');
+      throw TemplateError(tr('fichier de modèles illisible'));
     }
     if (data.version !== FORMAT_VERSION) {
-      throw TemplateError('version de fichier non gérée : ' + data.version);
+      throw TemplateError(tr('version de fichier non gérée : {version}', { version: data.version }));
     }
     if (!Array.isArray(data.templates) || !data.templates.length) {
-      throw TemplateError('aucun modèle dans le fichier');
+      throw TemplateError(tr('aucun modèle dans le fichier'));
     }
     var templates = data.templates.map(templateFromJson);
     var names = templates.map(function (t) { return t.name; });
     if (names.some(function (n, i) { return names.indexOf(n) !== i; })) {
-      throw TemplateError('deux modèles portent le même nom');
+      throw TemplateError(tr('deux modèles portent le même nom'));
     }
     var officeMap = data.office_map || {};
     if (typeof officeMap !== 'object' || Array.isArray(officeMap)) {
-      throw TemplateError('correspondance office → modèle illisible');
+      throw TemplateError(tr('correspondance office → modèle illisible'));
     }
     var map = {};
     Object.keys(officeMap).forEach(function (k) { map[String(k)] = String(officeMap[k]); });
@@ -675,20 +681,20 @@
   function saveStore(store, storage, opts) {
     opts = opts || {};
     storage = storageOf(storage);
-    if (!storage) throw TemplateError('stockage du navigateur indisponible');
+    if (!storage) throw TemplateError(tr('stockage du navigateur indisponible'));
     store.templates.forEach(validateTemplate);
     var names = store.names();
     if (names.some(function (n, i) { return names.indexOf(n) !== i; })) {
-      throw TemplateError('deux modèles portent le même nom');
+      throw TemplateError(tr('deux modèles portent le même nom'));
     }
     if (!store.get(store.default)) {
-      throw TemplateError('modèle par défaut inconnu : ' + store.default);
+      throw TemplateError(tr('modèle par défaut inconnu : {name}', { name: store.default }));
     }
     var old = storage.getItem(STORE_KEY);
     if (old && !opts.overwriteUnreadable) {
       try { storeFromJson(JSON.parse(old)); } catch (e) {
-        throw TemplateError('les modèles enregistrés sont illisibles (' + e.message +
-                            ') : confirmation nécessaire avant de les remplacer');
+        throw TemplateError(tr('les modèles enregistrés sont illisibles ({error}) : confirmation nécessaire avant de les remplacer',
+                               { error: e.message }));
       }
     }
     var text = JSON.stringify(store.toJson(), null, 2) + '\n';

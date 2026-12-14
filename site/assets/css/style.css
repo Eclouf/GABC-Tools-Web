@@ -156,6 +156,12 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 }
 .site-nav a:hover { color: var(--text); background: var(--surface-2); }
 .site-nav a[aria-current="page"] { color: var(--text); background: #363a45; }
+.lang-select {
+  font-size: 12px; font-weight: 600; padding: 4px 6px;
+  color: var(--text-dim); background: var(--surface-2);
+  border: 1px solid var(--border); border-radius: 7px; cursor: pointer;
+}
+.lang-select:hover, .lang-select:focus { color: var(--text); }
 
 /* ---------- Modales (<dialog>) ---------- */
 

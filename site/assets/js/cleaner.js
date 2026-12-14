@@ -32,6 +32,12 @@
 (function () {
   'use strict';
 
+  // Traduction (assets/js/i18n.js) ; sans lui (tests Node), texte source.
+  function tr(s, v) {
+    if (window.GABCI18n) return window.GABCI18n.t(s, v);
+    return v ? s.replace(/\{(\w+)\}/g, function (a, k) { return k in v ? v[k] : a; }) : s;
+  }
+
   var H = window.GABCHeader;
 
   // [regex source, remplacement] — ordre = ordre d'application.
@@ -151,7 +157,7 @@
   }
 
   function CleanCancelled() {
-    var e = new Error('Nettoyage annulé');
+    var e = new Error(tr('Nettoyage annulé'));
     e.name = 'CleanCancelled';
     return e;
   }

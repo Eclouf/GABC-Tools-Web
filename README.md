@@ -59,6 +59,7 @@ desktop; HTML/JS on the web).
 │   └── assets/
 │       ├── css/                # style.css + gabc-themes.css
 │       ├── js/                 # editor modules
+│       ├── i18n/               # interface dictionaries (en.js…)
 │       ├── data/
 │       │   ├── gregobase-meta.json   # id → version/mode, versioned; only for the
 │       │   │                         #   local csv.php fallback (the index has them)
@@ -77,7 +78,7 @@ desktop; HTML/JS on the web).
 ├── package.json                # npm test / npm start (no dependencies)
 ├── tests/
 │   ├── *.test.mjs              # unit tests (node --test): cleaner, params,
-│   │                           #   preview, GregoBase, known bugs
+│   │                           #   preview, GregoBase, i18n, known bugs
 │   ├── helpers.mjs             # loads site scripts in a vm, golden files
 │   ├── smoke.mjs               # Node smoke test (SVG rendering)
 │   ├── golden/cleaner/         # reference outputs of the web cleaner
@@ -118,12 +119,33 @@ desktop; HTML/JS on the web).
   line-by-line edits, Classique template, rules (language,
   mode-differentia, annotation), grouped form (`resolveWithForm`),
   user templates in `localStorage` (`saveStore` / `loadStore`).
+- `i18n.js` — interface languages (`GABCI18n`). Loaded first in
+  `<head>`; picks the language (`?lang=xx`, then the saved choice, then
+  the browser language, otherwise English), loads the dictionary, and
+  `GABCI18n.apply()` translates the page before the other scripts run.
+  Adds the FR / EN selector to the page header.
 - `textfile.js` — port of `core/textfile.py`: UTF-8, falling back to
   Windows-1252; BOM and CRLF are kept on save.
 
 Vendor: `site/assets/vendor/texsurge.min.js` (neume SVG rendering
 engine, ex-ExSurge) and `site/assets/vendor/codemirror/` (CodeMirror 5,
 MIT).
+
+## Languages
+
+French is the source language: the French texts of the pages and
+scripts are the keys of the dictionaries in `site/assets/i18n/`
+(`en.js` for English). In HTML, plain texts and the `title`,
+`placeholder`, `aria-label` and `alt` attributes are matched as is;
+an element with inline markup carries `data-i18n="id"` and its English
+HTML is stored under that id. In scripts, user-visible strings go
+through `tr('Texte {nom}', { nom: x })`. A missing key stays in French.
+
+To add a language: copy `en.js` to `<code>.js`, translate the values
+(keep the `{placeholders}`), and add `[code, name]` to `LANGS` in
+`i18n.js`. `npm test` checks that every `tr('…')` key, every
+`data-i18n` id and every palette/parameter label has a translation in
+each dictionary.
 
 ## How it works
 

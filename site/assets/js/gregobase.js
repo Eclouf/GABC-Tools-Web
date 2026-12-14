@@ -18,6 +18,12 @@
 (function () {
   'use strict';
 
+  // Traduction (assets/js/i18n.js) ; sans lui (tests Node), texte source.
+  function tr(s, v) {
+    if (window.GABCI18n) return window.GABCI18n.t(s, v);
+    return v ? s.replace(/\{(\w+)\}/g, function (a, k) { return k in v ? v[k] : a; }) : s;
+  }
+
   var GB = 'https://gregobase.selapa.net';
   // Proxy local en priorite ; repli sur l'acces direct (au cas ou le
   // site ouvrirait CORS un jour, ou page hebergee sur le domaine).
@@ -42,7 +48,7 @@
       return r.text();
     }).catch(function () {
       return fetch(GB + path).then(function (r) {
-        if (!r.ok) throw new Error('GregoBase inaccessible (HTTP ' + r.status + ')');
+        if (!r.ok) throw new Error(tr('GregoBase inaccessible (HTTP {status})', { status: r.status }));
         return r.text();
       });
     });
@@ -91,7 +97,7 @@
     if (!indexPromise) {
       indexPromise = fetch('assets/data/gregobase-index.json')
         .then(function (r) {
-          if (!r.ok) throw new Error('index statique HTTP ' + r.status);
+          if (!r.ok) throw new Error(tr('index statique HTTP {status}', { status: r.status }));
           return r.json();
         })
         .then(function (rows) {
@@ -273,7 +279,7 @@
     }
     function bits(n) {
       while (bitCnt < n) {
-        if (pos >= src.length) throw new Error('gzip tronqué');
+        if (pos >= src.length) throw new Error(tr('gzip tronqué'));
         bitBuf |= src[pos++] << bitCnt;
         bitCnt += 8;
       }
@@ -292,7 +298,7 @@
         first = (first + count) << 1;
         code <<= 1;
       }
-      throw new Error('gzip invalide (code de Huffman)');
+      throw new Error(tr('gzip invalide (code de Huffman)'));
     }
     function codes(lit, dist) {
       for (;;) {
@@ -304,12 +310,12 @@
           return;
         } else {
           sym -= 257;
-          if (sym >= 29) throw new Error('gzip invalide (longueur)');
+          if (sym >= 29) throw new Error(tr('gzip invalide (longueur)'));
           var len = LBASE[sym] + bits(LEXT[sym]);
           var ds = decode(dist);
-          if (ds >= 30) throw new Error('gzip invalide (distance)');
+          if (ds >= 30) throw new Error(tr('gzip invalide (distance)'));
           var d = DBASE[ds] + bits(DEXT[ds]);
-          if (d > outLen) throw new Error('gzip invalide (distance)');
+          if (d > outLen) throw new Error(tr('gzip invalide (distance)'));
           need(len);
           for (var k = 0; k < len; k++, outLen++) out[outLen] = out[outLen - d];
         }
@@ -323,10 +329,10 @@
       var type = bits(2);
       if (type === 0) {
         bitBuf = 0; bitCnt = 0; // alignement sur l'octet
-        if (pos + 4 > src.length) throw new Error('gzip tronqué');
+        if (pos + 4 > src.length) throw new Error(tr('gzip tronqué'));
         var n = src[pos] | (src[pos + 1] << 8);
         pos += 4;
-        if (pos + n > src.length) throw new Error('gzip tronqué');
+        if (pos + n > src.length) throw new Error(tr('gzip tronqué'));
         need(n);
         out.set(src.subarray(pos, pos + n), outLen);
         outLen += n;
@@ -355,7 +361,7 @@
           } else {
             var rep = 0, val = 0;
             if (sym === 16) {
-              if (!idx) throw new Error('gzip invalide (répétition)');
+              if (!idx) throw new Error(tr('gzip invalide (répétition)'));
               val = lengths[idx - 1];
               rep = 3 + bits(2);
             } else if (sym === 17) {
@@ -363,14 +369,14 @@
             } else {
               rep = 11 + bits(7);
             }
-            if (idx + rep > nlen + ndist) throw new Error('gzip invalide (longueurs)');
+            if (idx + rep > nlen + ndist) throw new Error(tr('gzip invalide (longueurs)'));
             while (rep--) lengths[idx++] = val;
           }
         }
         codes(huffman(lengths.subarray(0, nlen), nlen),
               huffman(lengths.subarray(nlen, nlen + ndist), ndist));
       } else {
-        throw new Error('gzip invalide (type de bloc)');
+        throw new Error(tr('gzip invalide (type de bloc)'));
       }
     } while (!last);
     return out.subarray(0, outLen);
@@ -379,7 +385,7 @@
   // En-tete gzip (RFC 1952) puis flux deflate ; renvoie les octets.
   function gunzipBytes(bytes) {
     if (bytes[0] !== 0x1f || bytes[1] !== 0x8b || bytes[2] !== 8) {
-      throw new Error('pas un fichier gzip');
+      throw new Error(tr('pas un fichier gzip'));
     }
     var flags = bytes[3], pos = 10;
     if (flags & 4) pos += 2 + (bytes[pos] | (bytes[pos + 1] << 8)); // FEXTRA
@@ -430,7 +436,7 @@
     }
     function check(text) {
       if (!text || text.indexOf('%%') < 0) {
-        throw new Error('partition sans notation GABC');
+        throw new Error(tr('partition sans notation GABC'));
       }
       return text;
     }
@@ -438,7 +444,7 @@
     return loadShard(shardIndex)
       .then(function (obj) {
         var text = obj[id];
-        if (text === undefined) throw new Error('chant absent du shard');
+        if (text === undefined) throw new Error(tr('chant absent du shard'));
         return check(text);
       })
       .catch(function () { return viaProxy().then(check); });

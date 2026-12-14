@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="assets/js/i18n.js?v=1"></script>
 <title>gabc-tools — Partitions grégoriennes depuis le navigateur</title>
 <meta name="description" content="gabc-tools : outils de gestion de fichiers .gabc et création de partitions grégoriennes. Éditeur en ligne avec aperçu SVG en direct et recherche dans la base GregoBase.">
 <link rel="icon" type="image/svg+xml" href="assets/img/logo.svg">
@@ -17,7 +18,7 @@
 <meta property="og:image" content="https://eclouf.github.io/GABC-Tools-Web/assets/img/editeur.png">
 <meta property="og:locale" content="fr_FR">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="assets/css/style.css?v=25">
+<link rel="stylesheet" href="assets/css/style.css?v=26">
 </head>
 <body>
 
@@ -35,7 +36,7 @@
 <div class="hero" id="top">
   <img class="logo" src="assets/img/logo.svg" alt="Logo gabc-tools">
   <h1>gabc-tools</h1>
-  <p class="tagline">
+  <p class="tagline" data-i18n="home.hero.tagline">
     Outils de gestion de fichiers <strong>.gabc</strong> et création de
     <strong>partitions grégoriennes</strong>. Écrivez votre notation GABC,
     visualisez le score en direct et exportez-le — le tout dans le navigateur.
@@ -55,14 +56,14 @@
       navigateur, sans installation. Vos fichiers restent sur votre machine.
     </p>
     <ul class="does-list">
-      <li><strong>Écrire et corriger</strong> un fichier .gabc ou .tex, avec coloration et palette de symboles.</li>
-      <li><strong>Voir le score en direct</strong> pendant la saisie, avec vos réglages (importés d'un <code>Typo.json</code> si besoin).</li>
-      <li><strong>Chercher une partition</strong> parmi les ~21 000 de GregoBase et l'ouvrir d'un clic.</li>
-      <li><strong>Nettoyer l'en-tête</strong> (office-part, mode, annotations) comme la version bureau.</li>
-      <li><strong>Exporter le score</strong> en SVG, PNG ou JPEG (taille automatique, A4 ou Letter).</li>
-      <li><strong>Enregistrer en place</strong> le fichier ouvert (Chrome, Edge) ou le télécharger.</li>
+      <li data-i18n="home.does.write"><strong>Écrire et corriger</strong> un fichier .gabc ou .tex, avec coloration et palette de symboles.</li>
+      <li data-i18n="home.does.preview"><strong>Voir le score en direct</strong> pendant la saisie, avec vos réglages (importés d'un <code>Typo.json</code> si besoin).</li>
+      <li data-i18n="home.does.search"><strong>Chercher une partition</strong> parmi les ~21 000 de GregoBase et l'ouvrir d'un clic.</li>
+      <li data-i18n="home.does.clean"><strong>Nettoyer l'en-tête</strong> (office-part, mode, annotations) comme la version bureau.</li>
+      <li data-i18n="home.does.export"><strong>Exporter le score</strong> en SVG, PNG ou JPEG (taille automatique, A4 ou Letter).</li>
+      <li data-i18n="home.does.save"><strong>Enregistrer en place</strong> le fichier ouvert (Chrome, Edge) ou le télécharger.</li>
     </ul>
-    <p class="does-not">
+    <p class="does-not" data-i18n="home.does.not">
       <strong>Pas de PDF dans le navigateur.</strong> L'aperçu est un rendu
       SVG (TexSurge), proche de GregorioTeX mais pas identique. Pour
       compiler une partition prête à imprimer, utilisez
@@ -138,7 +139,7 @@
       </div>
       <div class="feature">
         <h3>Paramètres JSON</h3>
-        <p>Tous les paramètres (tailles, polices, couleurs, espacement) sont
+        <p data-i18n="home.feat.json">Tous les paramètres (tailles, polices, couleurs, espacement) sont
         modifiables ; un <code>Typo.json</code> s'importe et s'exporte.</p>
       </div>
       <div class="feature">
@@ -151,7 +152,7 @@
 
   <section class="section" id="bureau">
     <h2>L'application de bureau</h2>
-    <p class="section-sub">
+    <p class="section-sub" data-i18n="home.desktop.lead">
       gabc-tools existe aussi en application Python/PySide6 pour Windows,
       macOS et Linux. Contrairement à la version en ligne, elle peut
       <strong>compiler la partition en LaTeX puis en PDF</strong>
@@ -185,7 +186,7 @@
         une partition grégorienne.</p>
       </div>
     </div>
-    <p style="color:var(--text-dim);text-align:center;max-width:640px;margin:18px auto 0">
+    <p data-i18n="home.desktop.note" style="color:var(--text-dim);text-align:center;max-width:640px;margin:18px auto 0">
       L'éditeur en ligne ci-dessus couvre l'écriture et l'aperçu ;
       pour la <strong>compilation PDF</strong>, utilisez la version bureau
       ou la ligne de commande <code>gabc-tools -P partition.gabc</code>.
@@ -276,5 +277,6 @@
 </footer>
 
 
+<script>GABCI18n.apply();</script>
 </body>
 </html>
