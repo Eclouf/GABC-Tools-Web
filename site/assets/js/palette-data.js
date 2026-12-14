@@ -1,6 +1,7 @@
 /* Palette de symboles GABC — port de PALETTE_SECTIONS et des aides
  * de views/source_editor.py. Chaque entree : [icone, chaine inseree,
- * info-bulle, mode]. Modes : note | raw | complex | pair | upper.
+ * info-bulle, mode]. Modes : note | raw | complex | pair | upper | sep
+ * (sep : separateur entre deux notes, quel que soit le neume).
  */
 (function () {
   'use strict';
@@ -55,13 +56,15 @@
       ["egeg", "egeg", "egeg", "complex"],
     ]],
     ["Groupement", [
-      ["fgh", "fgh", "groupe fgh", "note"],
-      ["fg!h", "fg!h", "groupe fg!h", "note"],
-      ["fghv", "fghv", "groupe fghv", "note"],
-      ["fg!hv", "fg!hv", "groupe fg!hv", "note"],
-      ["f/gh", "f/gh", "liaison f/gh", "note"],
-      ["f//gh", "f//gh", "double liaison", "note"],
-      ["f gh", "f gh", "groupe espacé", "note"],
+      ["fgh", "fgh", "Scandicus fgh (notes liées)", "note"],
+      ["fg!h", "fg!h", "Pes + punctum, coupés sans espace (fg!h)", "note"],
+      ["fghv", "fghv", "Scandicus, dernière note en virga (fghv)", "note"],
+      ["fg!hv", "fg!hv", "Pes + virga, coupés sans espace (fg!hv)", "note"],
+    ]],
+    ["Espacement", [
+      ["f g", " ", "Petit espace entre glyphes (espace)", "sep"],
+      ["f/g", "/", "Coupure neumatique /", "sep"],
+      ["f//g", "//", "Grand espace //", "sep"],
     ]],
     ["Barres", [
       ["`", "`", "Virgule", "raw"],
@@ -162,12 +165,10 @@
 
   /* ---------- Icones statiques (port _bar_icon / _note_dots_icon) */
 
-  var PUNCTUM_SVG =
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3.8 -4.5 7.6 9">' +
-    '<g transform="scale(0.0625)" fill="#e6e8ee">' +
-    '<path d="M0-60.906c33.333 0 50 9.635 50 28.906v94.53' +
+  // Contour du punctum (unites de police : 100 de large, ~123 de haut).
+  var PUNCTUM_PATH = 'M0-60.906c33.333 0 50 9.635 50 28.906v94.53' +
     'C39.062 51.595 22.396 46.126 0 46.126s-39.063 5.47-50 16.406' +
-    'V-32c0-19.27 16.667-28.906 50-28.906z"/></g></svg>';
+    'V-32c0-19.27 16.667-28.906 50-28.906z';
 
   function barIconDataUrl(text) {
     var cv = document.createElement('canvas');
@@ -252,30 +253,31 @@
     return cv.toDataURL('image/png');
   }
 
-  // Version asynchrone du punctum mora (necessite le raster SVG).
+  // Punctum mora : punctum + 1 ou 2 points. Dessine directement (Path2D) :
+  // l'ancienne image SVG sans largeur ni hauteur etait lue en 300 x 150
+  // puis etiree, d'ou un punctum allonge. Le rappel est garde pour les
+  // appelants (editeur, aide).
   function noteDotsIconDataUrlAsync(ndots, cb) {
-    var holder = document.createElement('div');
-    holder.innerHTML = PUNCTUM_SVG;
-    var svgEl = holder.querySelector('svg');
-    var xml = new XMLSerializer().serializeToString(svgEl);
-    var url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
-    var img = new Image();
-    img.onload = function () {
-      var cv = document.createElement('canvas');
-      cv.width = 46; cv.height = 46;
-      var ctx = cv.getContext('2d');
-      ctx.drawImage(img, 1, 7, 24, 32);
-      ctx.fillStyle = TEXT_COLOR;
-      var xs = ndots === 1 ? [33] : [29, 38];
-      xs.forEach(function (x) {
-        ctx.beginPath();
-        ctx.arc(x, 21.5, 2.5, 0, Math.PI * 2);
-        ctx.fill();
-      });
-      cb(cv.toDataURL('image/png'));
-    };
-    img.onerror = function () { cb(null); };
-    img.src = url;
+    var cv = document.createElement('canvas');
+    cv.width = 46; cv.height = 46;
+    var ctx = cv.getContext('2d');
+    ctx.fillStyle = TEXT_COLOR;
+    try {
+      // 11 px de large, comme les punctums des autres icones.
+      var k = 0.11;
+      ctx.save();
+      ctx.translate(17, 23);
+      ctx.scale(k, k);
+      ctx.fill(new Path2D(PUNCTUM_PATH));
+      ctx.restore();
+    } catch (e) { cb(null); return; }
+    var xs = ndots === 1 ? [27] : [26, 32];
+    xs.forEach(function (x) {
+      ctx.beginPath();
+      ctx.arc(x, 21.5, 1.7, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    cb(cv.toDataURL('image/png'));
   }
 
   /* Rendu de l'icone d'une entree de la palette (port de
@@ -289,9 +291,12 @@
    *   code        : texte a afficher (le snippet sans le curseur ¦). */
   function iconJob(sectionTitle, entry) {
     var iconText = entry[0], snippet = entry[1], mode = entry[3];
-    var code = mode === 'complex' ? iconText : snippet.replace('¦', '');
+    var code = (mode === 'complex' || mode === 'sep') ? iconText : snippet.replace('¦', '');
     var s = null, k = null, staticKind = null;
-    if (mode === 'note' || mode === 'complex') {
+    if (mode === 'sep') {
+      s = '(' + iconText + ')';
+      k = true;
+    } else if (mode === 'note' || mode === 'complex') {
       s = '(' + iconText + ')';
       if (sectionTitle === 'Clefs') k = 'clef';
       else if (sectionTitle === 'Altérations & accents' &&

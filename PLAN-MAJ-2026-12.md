@@ -318,6 +318,7 @@ L'audit web a trouvé des défauts qui existent aussi dans `gabc-tools` :
 - la pagination d'export qui coupe une portée (4.2). Corrigé côté web : composition à la largeur utile, puis coupure entre deux systèmes (`pageSlices` dans `preview.js`) ;
 - les décisions D2 (`\*`) et D3 (ligatures), à appliquer pareil des deux côtés ;
 - `tools/build-gregobase-meta.mjs`, qui n'existe que côté web.
+- la palette (14/12/2026, côté web) : nouvelle section « Espacement » où les boutons `f g`, `f/g` et `f//g` insèrent seulement le séparateur au curseur, quelles que soient les notes (au lieu des groupes figés `f gh`, `f/gh`, `f//gh` nommés « liaison »). Les noms de la section Groupement sont aussi précisés, et l'icône du punctum mora n'est plus étirée.
 
 ## 5. Estimation globale
 

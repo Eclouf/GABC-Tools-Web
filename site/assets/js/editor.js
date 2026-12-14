@@ -1346,6 +1346,31 @@
       snippet = filled;
     }
 
+    // Separateur (espace, /, //) au curseur, entre deux notes de
+    // n'importe quel neume. Il remplace le separateur deja present
+    // (passer de « f/g » a « f//g »). Juste apres « ) », il va a la
+    // fin du groupe precedent, ou les notes suivantes seront tapees.
+    if (mode === 'sep') {
+      var SEP = ' /!';
+      if (!insideParens(text, pos)) {
+        if (pos > 0 && text[pos - 1] === ')') {
+          pos--;
+        } else {
+          setStatus('Espacement : placez le curseur entre deux notes, dans les parenthèses.', 'info');
+          cm.focus();
+          return;
+        }
+      }
+      var from = pos, to = pos;
+      while (from > 0 && SEP.indexOf(text[from - 1]) >= 0) from--;
+      while (to < text.length && SEP.indexOf(text[to]) >= 0) to++;
+      doc.replaceRange(snippet, doc.posFromIndex(from), doc.posFromIndex(to));
+      cm.setCursor(doc.posFromIndex(from + snippet.length));
+      cm.focus();
+      updateNeumeInput();
+      return;
+    }
+
     if (mode === 'upper') {
       if (text.slice(0, pos).endsWith(snippet)) { cm.focus(); return; }
       if (pos > 0 && /[a-z]/.test(text[pos - 1]) &&

@@ -41,3 +41,16 @@ test('iconJob : clefs, barres, points et texte', () => {
   assert.deepEqual(plain(clear), { code: '<clear>', name: 'Balise <clear>', s: null, k: null, staticKind: null });
   assert.equal(find('Texte', '<b>').code, '<b></b>');
 });
+
+test('Espacement : séparateurs seuls, icône f g / f/g / f//g', () => {
+  const sec = Pal.PALETTE_SECTIONS.find((s) => s[0] === 'Espacement');
+  assert.ok(sec, 'section Espacement');
+  assert.deepEqual(plain(sec[1].map((e) => [e[0], e[1], e[3]])),
+    [['f g', ' ', 'sep'], ['f/g', '/', 'sep'], ['f//g', '//', 'sep']]);
+  const j = find('Espacement', 'f//g');
+  assert.equal(j.s, '(f//g)');
+  assert.equal(j.code, 'f//g');
+  // Plus d'anciens boutons « liaison » à notes figées.
+  const all = Pal.PALETTE_SECTIONS.flatMap((s) => s[1].map((e) => e[0]));
+  for (const old of ['f/gh', 'f//gh', 'f gh']) assert.equal(all.includes(old), false);
+});
