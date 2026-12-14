@@ -1,342 +1,341 @@
-# GABC-Tools-Web : audit et plan de mise à jour (décembre 2026)
+# GABC-Tools-Web: audit and update plan (December 2026)
 
-- **Date** : 12 décembre 2026
-- **Commit audité** : `1456094` (branche `main`, arbre propre). Le dernier commit date du 5 décembre 2026.
-- **Référence bureau** : `gabc-tools` à `d3e3489`. Il contient les lots d'audit 0 à 5, les modèles d'en-tête (étapes A à E) et les changements de la palette.
-- **Méthode** : trois revues parallèles, toutes en lecture seule.
-  1. Écart avec le bureau.
-  2. Bugs, logique et sécurité.
-  3. Interface et mobile.
-- **Vérifications par exécution** :
-  - Edge headless, 4 pages en 390, 768 et 1440 px, puis l'éditeur avec ses panneaux ouverts.
-  - Le nettoyeur JS sur les références `tests/golden/cleaner` du bureau.
-  - Les tests XSS et la suppression d'attributs SVG, dans Node.
-  - `node tests/smoke.mjs`, qui passe.
+- **Date**: 12 December 2026
+- **Audited commit**: `1456094` (`main` branch, clean tree). The last commit dates from 5 December 2026.
+- **Desktop reference**: `gabc-tools` at `d3e3489`. It includes audit lots 0 to 5, the header templates (steps A to E) and the palette changes.
+- **Method**: three parallel reviews, all read-only.
+  1. Gap with the desktop app.
+  2. Bugs, logic and security.
+  3. Interface and mobile.
+- **Checks by running the code**:
+  - Headless Edge, 4 pages at 390, 768 and 1440 px, then the editor with its panels open.
+  - The JS cleaner on the desktop `tests/golden/cleaner` references.
+  - The XSS tests and the SVG attribute stripping, in Node.
+  - `node tests/smoke.mjs`, which passes.
 
-Certitude : **C** = confirmé, **P** = probable, **V** = à vérifier. Taille : **S** < ½ j, **M** ≈ 1 à 2 j, **L** > 2 j.
-
----
-
-## 1. Résumé
-
-**Ce qui fonctionne.**
-- Le rendu est protégé contre les appels concurrents : sérialisation, file d'attente et `__renderSeq`.
-- Les paroles GABC et les résultats GregoBase sont échappés.
-- Une confirmation est demandée avant de quitter avec des modifications non enregistrées (`guardDirty`, `beforeunload`).
-- Le serveur local est protégé contre la traversée de chemin.
-- La lecture croisée de Typo.json (plat ou groupé) entre le web et le bureau fonctionne.
-- Le bug C1 du bureau (règle appliquée aux 2 premières occurrences seulement) n'existe pas côté web.
-
-**Principaux risques.**
-1. **Le format d'export par défaut (« Score seul ») perd une partie du dessin** : barres, épisèmes, traits des neumes, petites capitales. C'est le même bug que celui corrigé au lot 5 du bureau, noté « à reporter côté web » dans `CORRECTIONS.md`.
-2. **Les paramètres peuvent être perdus ou écrasés** :
-   - après un enregistrement, ils reprennent leurs anciennes valeurs ;
-   - les modifications passent d'un dossier à l'autre ;
-   - le site peut écrire dans un JSON quelconque ;
-   - un Typo.json mal formé est remplacé par les valeurs par défaut ;
-   - un brouillon peut s'appliquer au fichier d'un autre dossier.
-3. **Faille XSS** : un Typo.json piégé exécute du JavaScript, par une valeur de police ou de couleur.
-4. **L'éditeur ne s'utilise pas sur mobile** : avec l'aperçu et la palette ouverts, la zone de code fait **0 px** de large en 390 px. S'y ajoutent le zoom automatique d'iOS, `100vh` et des cibles tactiles trop petites.
-5. **Le web est en retard sur le bureau** :
-   - TexSurge diffère : les dimensions sont rendues environ 15 % trop grandes ;
-   - le nettoyeur ne corrige pas E4, l'annulation et la conservation des en-têtes ;
-   - les modèles d'en-tête manquent ;
-   - les bugs de paramètres E5 et M2 sont toujours présents.
+Certainty: **C** = confirmed, **P** = probable, **V** = to be checked. Size: **S** < ½ day, **M** ≈ 1 to 2 days, **L** > 2 days.
 
 ---
 
-## 2. Décisions à prendre avant de coder
+## 1. Summary
 
-| # | Question | Contexte | Recommandation |
+**What works.**
+- Rendering is protected against concurrent calls: serialization, queue and `__renderSeq`.
+- GABC lyrics and GregoBase results are escaped.
+- Leaving with unsaved changes asks for confirmation (`guardDirty`, `beforeunload`).
+- The local server is protected against path traversal.
+- Typo.json (flat or grouped) is read the same way by the web and desktop apps.
+- The desktop bug C1 (rule applied to the first 2 occurrences only) does not exist on the web side.
+
+**Main risks.**
+1. **The default export format ("Score seul", score only) loses part of the drawing**: bars, episemas, neume strokes, small capitals. It is the same bug as the one fixed in desktop lot 5, noted "to port to the web side" in `CORRECTIONS.md`.
+2. **Parameters can be lost or overwritten**:
+   - after a save, they go back to their old values;
+   - changes carry over from one folder to another;
+   - the site can write into any JSON file;
+   - a malformed Typo.json is replaced by the default values;
+   - a draft can apply to a file from another folder.
+3. **XSS hole**: a crafted Typo.json runs JavaScript, through a font or color value.
+4. **The editor cannot be used on mobile**: with the preview and the palette open, the code area is **0 px** wide at 390 px. On top of that: iOS automatic zoom, `100vh` and touch targets that are too small.
+5. **The web app is behind the desktop app**:
+   - TexSurge differs: dimensions are rendered about 15% too large;
+   - the cleaner lacks the E4 fix, cancelling and header preservation;
+   - header templates are missing;
+   - the parameter bugs E5 and M2 are still there.
+
+---
+
+## 2. Decisions to take before coding
+
+| # | Question | Context | Recommendation |
 |---|---|---|---|
-| D1 | Le nettoyeur doit-il ignorer la casse ? | Le web utilise `'gim'` et le bureau est passé à `MULTILINE` seul. Effet : `ALLELUIA` est traité différemment ([cleaner.js:101-105](site/assets/js/cleaner.js#L101-L105)). | Faire comme le bureau (`'gm'`), et vérifier avec les références. |
-| D2 | `*(;)` ou `\*(;)` ? | Python écrit `\*` (référence `in--exsultet…:17`) et le JS écrit `*` ([cleaner.js:32](site/assets/js/cleaner.js#L32)). | Trancher en GABC, puis aligner **les deux** dépôts. |
-| D3 | Ligatures `ae→æ` / `oe→œ` | Elles s'appliquent partout : « Raphael » devient « Raphæl » et « poeta » devient « pœta » ([cleaner.js:58](site/assets/js/cleaner.js#L58)). | Les rendre facultatives ou les limiter à une liste de mots, **des deux côtés**. |
-| D4 | Mise en page mobile de l'éditeur | Un seul point de rupture (900 px), et la classe `.mobile-open` n'est pas utilisée. | Sous 900 px, barre d'onglets Code / Aperçu / Symboles, avec un seul panneau visible à la fois. |
-| D5 | Les modèles d'en-tête sur le web | C'est la plus grosse fonction à porter (≈ 620 lignes Python de logique pure). | Porter d'abord le cœur (analyse de l'en-tête + modèle Classique), puis l'interface plus tard. |
-| D6 | Mode hors ligne (PWA) | Pratique pour un outil d'écriture, mais ajoute de la maintenance (versions du cache). | À faire en dernier, si c'est souhaité. |
+| D1 | Should the cleaner ignore case? | The web uses `'gim'` and the desktop moved to `MULTILINE` only. Effect: `ALLELUIA` is handled differently ([cleaner.js:101-105](site/assets/js/cleaner.js#L101-L105)). | Do as the desktop (`'gm'`), and check against the references. |
+| D2 | `*(;)` or `\*(;)`? | Python writes `\*` (reference `in--exsultet…:17`) and JS writes `*` ([cleaner.js:32](site/assets/js/cleaner.js#L32)). | Decide in GABC, then align **both** repositories. |
+| D3 | Ligatures `ae→æ` / `oe→œ` | They apply everywhere: "Raphael" becomes "Raphæl" and "poeta" becomes "pœta" ([cleaner.js:58](site/assets/js/cleaner.js#L58)). | Make them optional or limit them to a word list, **on both sides**. |
+| D4 | Mobile layout of the editor | A single breakpoint (900 px), and the `.mobile-open` class is not used. | Below 900 px, a Code / Preview / Symbols tab bar, with one panel visible at a time. |
+| D5 | Header templates on the web | It is the largest feature to port (≈ 620 lines of pure Python logic). | Port the core first (header parsing + Classic template), the interface later. |
+| D6 | Offline mode (PWA) | Handy for a writing tool, but adds maintenance (cache versions). | Do it last, if wanted. |
 
-### Décisions prises (13 décembre 2026)
+### Decisions taken (13 December 2026)
 
-| # | Décision |
+| # | Decision |
 |---|---|
-| D1 | **Oui** : faire comme le bureau, avec les drapeaux `'gm'` (la casse n'est plus ignorée). |
-| D2 | **Garder tel quel** : `\*` en Python et `*` en JS. La différence est voulue, car TeX et JS ne fonctionnent pas de la même façon. Les tests de comparaison en tiennent compte. |
-| D3 | **Rendre facultatif** : une option active les ligatures `ae→æ` / `oe→œ`, désactivées par défaut. |
-| D4 | **Oui** : vraie mise en page mobile. Contrainte : **tout doit être lisible** sur téléphone, sinon l'outil est inutilisable. |
-| D5 | **D'abord le cœur** (analyse de l'en-tête + modèle Classique). L'interface des modèles vient plus tard. |
-| D6 | **Plus tard.** |
+| D1 | **Yes**: do as the desktop, with the `'gm'` flags (case is no longer ignored). |
+| D2 | **Keep as is**: `\*` in Python and `*` in JS. The difference is intended, because TeX and JS do not work the same way. The comparison tests take it into account. |
+| D3 | **Make optional**: an option turns on the `ae→æ` / `oe→œ` ligatures, off by default. |
+| D4 | **Yes**: a real mobile layout. Constraint: **everything must be readable** on a phone, otherwise the tool is unusable. |
+| D5 | **Core first** (header parsing + Classic template). The template interface comes later. |
+| D6 | **Later.** |
 
 ---
 
-## 3. Plan par lots
+## 3. Plan by lots
 
-Chaque lot fait l'objet d'un commit, ou d'une PR, et se teste séparément. L'ordre suit celui du bureau : d'abord un filet de tests, puis les bugs graves, puis le reste.
+Each lot is one commit, or one PR, and is tested on its own. The order follows the desktop one: first a safety net of tests, then the serious bugs, then the rest.
 
-### Lot 0 : filet de sécurité (tests et CI), environ 1 j
+### Lot 0: safety net (tests and CI), about 1 day
 
-> **Fait le 13/12/2026** (branche `lot0-tests`). `npm test` lance 52 tests Node et le test de fumée.
-> - **Références du nettoyeur** : `tests/golden/cleaner/`.
-> - **Comparaison avec le bureau** : `tests/fixtures/desktop-golden/`. Seul alleluia diffère encore, à cause de D1.
-> - **11 bugs connus reproduits** (`tests/known-bugs.test.mjs`) : 1.1, 1.3, 2.6 (×2), 2.10 (D1, D3), 2.11, 2.12, 2.13 et 2.14.
-> - **CI** : `tests.yml`, appelé par `pages.yml` avant le déploiement, avec Node 24.
-> - **Build GregoBase** : garde-fou sur le nombre de chants ; le parseur SQL est sorti dans `tools/gregobase-sql.mjs`. L'index régénéré est identique octet pour octet.
+> **Done on 13/12/2026** (branch `lot0-tests`). `npm test` runs 52 Node tests and the smoke test.
+> - **Cleaner references**: `tests/golden/cleaner/`.
+> - **Comparison with the desktop**: `tests/fixtures/desktop-golden/`. Only alleluia still differs, because of D1.
+> - **11 known bugs reproduced** (`tests/known-bugs.test.mjs`): 1.1, 1.3, 2.6 (×2), 2.10 (D1, D3), 2.11, 2.12, 2.13 and 2.14.
+> - **CI**: `tests.yml`, called by `pages.yml` before deployment, with Node 24.
+> - **GregoBase build**: safeguard on the number of chants; the SQL parser moved to `tools/gregobase-sql.mjs`. The regenerated index is byte-for-byte identical.
 
-| Tâche | Où | Taille |
+| Task | Where | Size |
 |---|---|---|
-| Faire tourner les références `tests/golden/cleaner` du bureau sur `cleaner.js`, avec des fixtures copiées dans `tests/fixtures/cleaner/` | `tests/` | S |
-| Ajouter des tests unitaires Node pour `flattenParams`/`orderedParams`, `pageTiles` et le parseur CSV/SQL de GregoBase | `tests/` | M |
-| Dans `pages.yml` : lancer les tests avant le déploiement, fixer la version de Node, et faire échouer le build si le nombre de chants est anormal (dump vide) | [.github/workflows/pages.yml](.github/workflows/pages.yml), [tools/build-gregobase-site.mjs](tools/build-gregobase-site.mjs) | S |
-| Supprimer la variable inutile `garbageOk` de `smoke.mjs` | [tests/smoke.mjs](tests/smoke.mjs) | S |
+| Run the desktop `tests/golden/cleaner` references on `cleaner.js`, with fixtures copied into `tests/fixtures/cleaner/` | `tests/` | S |
+| Add Node unit tests for `flattenParams`/`orderedParams`, `pageTiles` and the GregoBase CSV/SQL parser | `tests/` | M |
+| In `pages.yml`: run the tests before deployment, pin the Node version, and fail the build if the number of chants is abnormal (empty dump) | [.github/workflows/pages.yml](.github/workflows/pages.yml), [tools/build-gregobase-site.mjs](tools/build-gregobase-site.mjs) | S |
+| Remove the unused `garbageOk` variable from `smoke.mjs` | [tests/smoke.mjs](tests/smoke.mjs) | S |
 
-### Lot 1 : bugs critiques et rattrapage rapide du bureau, environ 1 j
+### Lot 1: critical bugs and quick catch-up with the desktop, about 1 day
 
-> **Fait le 13/12/2026** (branche `lot0-tests`). Les 6 points sont corrigés.
-> - 1.1 et 1.3 sont passés de `known-bugs.test.mjs` à des tests de non-régression dans `preview.test.mjs`.
-> - Vérifié dans Edge headless, sans aucune erreur JavaScript :
->   - l'export « Score seul » garde toutes les dimensions des `<rect>` ;
->   - une police ou une couleur piégée ne s'exécute plus ;
->   - les clés `gabc-preview-width` (px) et `gabc-preview-width-mode` sont séparées.
-> - 1.4 (paramètres après enregistrement) n'est pas couvert par un test automatique, car il faut le DOM et l'API Fichiers. À vérifier à la main dans Chrome ou Edge.
+> **Done on 13/12/2026** (branch `lot0-tests`). All 6 items are fixed.
+> - 1.1 and 1.3 moved from `known-bugs.test.mjs` to regression tests in `preview.test.mjs`.
+> - Checked in headless Edge, with no JavaScript errors:
+>   - the "Score seul" export keeps every dimension of the `<rect>` elements;
+>   - a crafted font or color no longer runs;
+>   - the `gabc-preview-width` (px) and `gabc-preview-width-mode` keys are separate.
+> - 1.4 (parameters after saving) is not covered by an automated test, because it needs the DOM and the File System Access API. To be checked by hand in Chrome or Edge.
 
-| # | Tâche | Où | Cert. | Taille |
+| # | Task | Where | Cert. | Size |
 |---|---|---|---|---|
-| 1.1 | **Export « Score seul »** : retirer `width`/`height`/`style` de l'élément racine **seulement**, comme le fait déjà le chemin paginé (voir `buildAutoSvg` au bureau, `preview.html:1121`) | [preview.js:1210](site/assets/js/preview.js#L1210) | C | S |
-| 1.2 | **Mettre à jour TexSurge** : copier `gabc-tools/src/gabc_tools/assets/texsurge.min.js`, identique au build `TexSurge/dist` du 6/12 (correctif 33606bf). Le bureau convertit les longueurs TeX avec l'interligne d'exsurge (308 352 sp), le web avec celui de GregorioTeX (267 750 sp) : environ 15 % trop grand | `site/assets/vendor/texsurge.min.js` | C | S |
-| 1.3 | **XSS** : n'accepter que des noms de police simples (`/^[\w \-]+$/`) et des couleurs strictes (hex, rgb, noms connus). Remplacer l'`innerHTML` de `e.stack` par `textContent` | [preview.js:72](site/assets/js/preview.js#L72), [preview.js:313-335](site/assets/js/preview.js#L313-L335), [preview.js:1070](site/assets/js/preview.js#L1070) | C | S |
-| 1.4 | **Les paramètres reprennent leurs anciennes valeurs après un enregistrement** : faire `Object.assign(state.paramsCache, data)` avant de vider `paramOverrides`, puis relancer l'aperçu | [editor.js:533-556](site/assets/js/editor.js#L533-L556) | C | S |
-| 1.5 | **Clé localStorage `gabc-preview-width` utilisée pour deux réglages** : renommer l'une des deux (par exemple `gabc-preview-pane-px`) | [editor.js:238](site/assets/js/editor.js#L238), [editor.js:262](site/assets/js/editor.js#L262), [preview.js:951-958](site/assets/js/preview.js#L951-L958) | C | S |
-| 1.6 | **Lien LICENSE cassé** (404 sur Pages) : pointer vers le fichier sur GitHub | [index.html:227](site/index.html#L227) | C | S |
+| 1.1 | **"Score seul" export**: remove `width`/`height`/`style` from the root element **only**, as the paged path already does (see `buildAutoSvg` on the desktop, `preview.html:1121`) | [preview.js:1210](site/assets/js/preview.js#L1210) | C | S |
+| 1.2 | **Update TexSurge**: copy `gabc-tools/src/gabc_tools/assets/texsurge.min.js`, identical to the `TexSurge/dist` build of 6/12 (fix 33606bf). The desktop converts TeX lengths with the exsurge staff interval (308,352 sp), the web with the GregorioTeX one (267,750 sp): about 15% too large | `site/assets/vendor/texsurge.min.js` | C | S |
+| 1.3 | **XSS**: only accept simple font names (`/^[\w \-]+$/`) and strict colors (hex, rgb, known names). Replace the `innerHTML` of `e.stack` with `textContent` | [preview.js:72](site/assets/js/preview.js#L72), [preview.js:313-335](site/assets/js/preview.js#L313-L335), [preview.js:1070](site/assets/js/preview.js#L1070) | C | S |
+| 1.4 | **Parameters go back to their old values after a save**: run `Object.assign(state.paramsCache, data)` before clearing `paramOverrides`, then refresh the preview | [editor.js:533-556](site/assets/js/editor.js#L533-L556) | C | S |
+| 1.5 | **localStorage key `gabc-preview-width` used for two settings**: rename one of them (for example `gabc-preview-pane-px`) | [editor.js:238](site/assets/js/editor.js#L238), [editor.js:262](site/assets/js/editor.js#L262), [preview.js:951-958](site/assets/js/preview.js#L951-L958) | C | S |
+| 1.6 | **Broken LICENSE link** (404 on Pages): point to the file on GitHub | [index.html:227](site/index.html#L227) | C | S |
 
-### Lot 2 : intégrité des données (paramètres, brouillons, nettoyeur, encodage), environ 3 j
+### Lot 2: data integrity (parameters, drafts, cleaner, encoding), about 3 days
 
-> **Fait le 13/12/2026** (branche `lot0-tests`). `npm test` lance 80 tests et le test de fumée.
-> - Nouveaux modules :
->   - `gabc-header.js` porte `gabc_header.py` et `header_templates.py` : lecture de l'en-tête, modèle Classique, règles. Il sert de socle au lot 6.
->   - `textfile.js` porte `textfile.py`.
-> - Le nettoyeur produit maintenant le même fichier complet que le bureau, en-tête compris, pour 5 des 6 fichiers de référence. Seul `kyriale.gabc` diffère, à cause de la correction 2.14 (voir la section 4).
-> - 2.4 : les nombres écrits comme chaînes (`"17"`) suivent la convention du schéma du bureau. Ce n'était pas un défaut. Seule la détection des cases à cocher a été corrigée : elle suit maintenant le schéma.
-> - « Ouvrir… » sur un fichier hors du dossier courant quitte désormais ce dossier, pour qu'on n'écrive pas les paramètres au mauvais endroit.
-> - Vérifié dans Edge headless : l'éditeur se charge sans erreur JavaScript, l'option æ/œ fonctionne et l'annulation laisse le texte inchangé.
-> - À vérifier à la main dans Chrome ou Edge, car ces points demandent l'API Fichiers :
->   - enregistrement de Typo.json et copie `.bak` (2.1, 2.2, 2.5) ;
->   - changement de dossier avec des paramètres non enregistrés (2.3) ;
->   - brouillons (2.8, 2.9) ;
->   - réécriture d'un fichier CRLF, avec BOM ou en Windows-1252 (2.15).
+> **Done on 13/12/2026** (branch `lot0-tests`). `npm test` runs 80 tests and the smoke test.
+> - New modules:
+>   - `gabc-header.js` ports `gabc_header.py` and `header_templates.py`: header parsing, Classic template, rules. It is the base for lot 6.
+>   - `textfile.js` ports `textfile.py`.
+> - The cleaner now produces the same complete file as the desktop, header included, for 5 of the 6 reference files. Only `kyriale.gabc` differs, because of fix 2.14 (see section 4).
+> - 2.4: numbers written as strings (`"17"`) follow the convention of the desktop schema. This was not a defect. Only the checkbox detection was fixed: it now follows the schema.
+> - "Ouvrir…" (Open) on a file outside the current folder now leaves that folder, so parameters are not written in the wrong place.
+> - Checked in headless Edge: the editor loads with no JavaScript errors, the æ/œ option works and cancelling leaves the text unchanged.
+> - To check by hand in Chrome or Edge, as these items need the File System Access API:
+>   - saving Typo.json and the `.bak` copy (2.1, 2.2, 2.5);
+>   - changing folder with unsaved parameters (2.3);
+>   - drafts (2.8, 2.9);
+>   - rewriting a CRLF, BOM or Windows-1252 file (2.15).
 
-**Paramètres / Typo.json**
+**Parameters / Typo.json**
 
-| # | Tâche | Où | Cert. | Taille |
+| # | Task | Where | Cert. | Size |
 |---|---|---|---|---|
-| 2.1 | **Ne plus écrire dans un `.json` quelconque** : n'écrire que dans un fichier `*Typo*.json`, sinon créer `Typo.json`, comme le bureau (correction M2 de `params.py:271-280`) | [editor.js:458-459](site/assets/js/editor.js#L458-L459), [editor.js:500-503](site/assets/js/editor.js#L500-L503) | C | S |
-| 2.2 | **JSON illisible** : refuser d'écrire et afficher un message, au lieu d'écrire `DEFAULT_PARAM` par-dessus. Créer une copie `.bak` en option (correction E5 du bureau) | [editor.js:539-549](site/assets/js/editor.js#L539-L549) | C | S |
-| 2.3 | **Remettre l'état à zéro au changement de contexte** : vider `paramOverrides`, `dirHandle` et `dirFiles` dans `loadParams`, à l'import JSON, dans `openFileHandle` et dans `openFileObject`. Demander confirmation si des paramètres modifiés n'ont pas été enregistrés | [editor.js:474](site/assets/js/editor.js#L474), [editor.js:1305](site/assets/js/editor.js#L1305) | C | M |
-| 2.4 | **Types** : déduire le type d'un champ du schéma, pas de sa valeur. Corrige les nombres écrits comme chaînes (`"17"`) et les valeurs `0`/`1` transformées en cases à cocher (`min-syllables-lastline`, `dropcap-lines`…) | [editor.js:636](site/assets/js/editor.js#L636) (`isBoolValue`) | C | S |
-| 2.5 | **Écrire seulement les clés modifiées** dans un nouveau Typo.json. Sinon les polices web par défaut (EB Garamond…) sont écrites dans le fichier et la compilation PDF du bureau risque d'échouer (fontspec) | [editor.js:548](site/assets/js/editor.js#L548), [params-data.js:52-86](site/assets/js/params-data.js#L52-L86) | V | S |
-| 2.6 | **`flattenParams`** : ignorer les clés `_…` (comme `_comment`) et donner la priorité aux clés de premier niveau. Porter la version de `preview.html:81-100` du bureau | [params-data.js:388-412](site/assets/js/params-data.js#L388-L412) | C | S |
-| 2.7 | `beforeunload` doit aussi tenir compte des paramètres modifiés et non enregistrés | [editor.js:1789](site/assets/js/editor.js#L1789) | C | S |
+| 2.1 | **Stop writing into any `.json` file**: only write into a `*Typo*.json` file, otherwise create `Typo.json`, as the desktop does (fix M2 in `params.py:271-280`) | [editor.js:458-459](site/assets/js/editor.js#L458-L459), [editor.js:500-503](site/assets/js/editor.js#L500-L503) | C | S |
+| 2.2 | **Unreadable JSON**: refuse to write and show a message, instead of writing `DEFAULT_PARAM` over it. Optionally create a `.bak` copy (desktop fix E5) | [editor.js:539-549](site/assets/js/editor.js#L539-L549) | C | S |
+| 2.3 | **Reset the state when the context changes**: clear `paramOverrides`, `dirHandle` and `dirFiles` in `loadParams`, on JSON import, in `openFileHandle` and in `openFileObject`. Ask for confirmation if changed parameters were not saved | [editor.js:474](site/assets/js/editor.js#L474), [editor.js:1305](site/assets/js/editor.js#L1305) | C | M |
+| 2.4 | **Types**: infer a field's type from the schema, not from its value. Fixes numbers written as strings (`"17"`) and `0`/`1` values turned into checkboxes (`min-syllables-lastline`, `dropcap-lines`…) | [editor.js:636](site/assets/js/editor.js#L636) (`isBoolValue`) | C | S |
+| 2.5 | **Only write the changed keys** into a new Typo.json. Otherwise the default web fonts (EB Garamond…) are written into the file and the desktop PDF build may fail (fontspec) | [editor.js:548](site/assets/js/editor.js#L548), [params-data.js:52-86](site/assets/js/params-data.js#L52-L86) | V | S |
+| 2.6 | **`flattenParams`**: ignore `_…` keys (such as `_comment`) and give priority to top-level keys. Port the version from the desktop `preview.html:81-100` | [params-data.js:388-412](site/assets/js/params-data.js#L388-L412) | C | S |
+| 2.7 | `beforeunload` must also take changed, unsaved parameters into account | [editor.js:1789](site/assets/js/editor.js#L1789) | C | S |
 
-**Brouillons**
+**Drafts**
 
-| # | Tâche | Où | Cert. | Taille |
+| # | Task | Where | Cert. | Size |
 |---|---|---|---|---|
-| 2.8 | **Clé de brouillon = dossier + nom**, et non le nom seul. « Ignorer » supprime le brouillon. Purger les anciens brouillons et signaler une erreur de quota | [editor.js:108](site/assets/js/editor.js#L108), [editor.js:832](site/assets/js/editor.js#L832) | C | S |
-| 2.9 | Comparer brouillon et disque après avoir converti `\r\n` en `\n`, pour éviter qu'un fichier CRLF fasse croire à un brouillon | [editor.js:129](site/assets/js/editor.js#L129) | C | S |
+| 2.8 | **Draft key = folder + name**, not the name alone. "Ignorer" (Ignore) deletes the draft. Purge old drafts and report quota errors | [editor.js:108](site/assets/js/editor.js#L108), [editor.js:832](site/assets/js/editor.js#L832) | C | S |
+| 2.9 | Compare draft and disk after converting `\r\n` to `\n`, so a CRLF file does not look like a draft | [editor.js:129](site/assets/js/editor.js#L129) | C | S |
 
-**Nettoyeur**
+**Cleaner**
 
-| # | Tâche | Où | Cert. | Taille |
+| # | Task | Where | Cert. | Size |
 |---|---|---|---|---|
-| 2.10 | D1 : passer à `'gm'`. D3 : ajouter une option pour les ligatures (désactivée par défaut), visible dans l'interface et mémorisée. D2 : ne rien changer | [cleaner.js](site/assets/js/cleaner.js) | C | S |
-| 2.11 | **E4 `mode-differentia`** : garder la valeur existante et ne la demander que si elle est vide (`_rule_differentia` au bureau) | [cleaner.js:168-179](site/assets/js/cleaner.js#L168-L179) | C | S |
-| 2.12 | **Annulation** : `ask()` renvoie `null` et le nettoyage s'arrête sans `setValue` (équivalent de `CleanCancelled` au bureau) | [editor.js:801-810](site/assets/js/editor.js#L801-L810), [editor.js:1221](site/assets/js/editor.js#L1221) | C | S |
-| 2.13 | **Conserver les en-têtes inconnus** : `transcriber`, `occasion`, `user-notes`, les commentaires `%` et la 2e annotation. Porter `gabc_header.py` (`parse_header`, `split_gabc`) et le modèle Classique. C'est aussi le socle du lot 6 | [cleaner.js:214-224](site/assets/js/cleaner.js#L214-L224) | C | M |
-| 2.14 | Sauts de ligne après `(;)` : ne pas se fier à la première occurrence. Le défaut existe aussi au bureau : corriger les deux | [cleaner.js:230-247](site/assets/js/cleaner.js#L230-L247) | C | S |
+| 2.10 | D1: switch to `'gm'`. D3: add an option for the ligatures (off by default), shown in the interface and remembered. D2: no change | [cleaner.js](site/assets/js/cleaner.js) | C | S |
+| 2.11 | **E4 `mode-differentia`**: keep the existing value and only ask for it when it is empty (`_rule_differentia` on the desktop) | [cleaner.js:168-179](site/assets/js/cleaner.js#L168-L179) | C | S |
+| 2.12 | **Cancelling**: `ask()` returns `null` and the cleaning stops without `setValue` (equivalent of `CleanCancelled` on the desktop) | [editor.js:801-810](site/assets/js/editor.js#L801-L810), [editor.js:1221](site/assets/js/editor.js#L1221) | C | S |
+| 2.13 | **Keep unknown headers**: `transcriber`, `occasion`, `user-notes`, `%` comments and the 2nd annotation. Port `gabc_header.py` (`parse_header`, `split_gabc`) and the Classic template. It is also the base for lot 6 | [cleaner.js:214-224](site/assets/js/cleaner.js#L214-L224) | C | M |
+| 2.14 | Line breaks after `(;)`: do not rely on the first occurrence. The defect also exists on the desktop: fix both | [cleaner.js:230-247](site/assets/js/cleaner.js#L230-L247) | C | S |
 
-**Encodage**
+**Encoding**
 
-| # | Tâche | Où | Cert. | Taille |
+| # | Task | Where | Cert. | Size |
 |---|---|---|---|---|
-| 2.15 | Porter `core/textfile.py` : `TextDecoder('utf-8', {fatal:true})`, repli `windows-1252` avec avertissement, BOM et CRLF conservés à l'écriture. Environ 8 400 chants GregoBase sont en CRLF | lecture et écriture des fichiers dans `editor.js` | C | S |
+| 2.15 | Port `core/textfile.py`: `TextDecoder('utf-8', {fatal:true})`, `windows-1252` fallback with a warning, BOM and CRLF kept on write. About 8,400 GregoBase chants use CRLF | file reading and writing in `editor.js` | C | S |
 
-### Lot 3 : mobile et interface, environ 3 à 4 j
+### Lot 3: mobile and interface, about 3 to 4 days
 
-> **Fait le 13/12/2026** (branche `lot0-tests`). Les 21 points sont traités.
-> - Sous 900 px, les onglets Code / Aperçu / Symboles affichent un seul panneau. La palette s'ouvre en tiroir sous l'éditeur, pour garder le texte visible pendant l'insertion. Sous 600 px, le menu « ⋯ » regroupe Dossier, Nettoyer, æ/œ, Style et JSON.
-> - Trois choix faits en cours de route :
->   - 3.10 : « Ouvrir… » sur un `.json` demande confirmation avant d'importer les paramètres. Le dialogue JSON a aussi un bouton « Importer un fichier… ».
->   - 3.8 : dans Chrome et Edge, « Enregistrer » sur un fichier hors dossier (nouveau, GregoBase) ouvre maintenant le sélecteur d'enregistrement au lieu de télécharger. Les enregistrements suivants vont dans le même fichier.
->   - 3.5 : sur écran tactile, les pastilles de couleur font aussi 44 px et passent à la ligne sous leur champ.
-> - L'accueil reprend la structure demandée en 3.20 : ce que fait le site, l'absence de PDF, un tableau des navigateurs et une capture de l'éditeur (`assets/img/editeur.png`). Le schéma de la chaîne PDF est passé dans la section bureau.
-> - Vérifié dans Edge headless, à 390 px (tactile simulé) et à 1440 px, sur les 4 pages, sans erreur JavaScript :
->   - pas de défilement horizontal, un seul `<h1>` par page et un `aria-current` juste ;
->   - aucune cible tactile sous 44 px dans l'éditeur, et pas de police sous 16 px dans les champs ;
->   - Échap ferme la modale et rend le focus au bouton d'origine ;
->   - la poignée de l'aperçu se règle au clavier ;
->   - la recherche GregoBase expose bien le motif combobox.
-> - À vérifier à la main :
->   - sur un vrai iPhone et un vrai téléphone Android : le clavier virtuel (`visualViewport`), le zoom au focus et le bouton « Dossier… » masqué ;
->   - dans Firefox : le mode limité, « Télécharger » et le repli `webkitdirectory` avec des sous-dossiers ;
->   - dans Chrome ou Edge : Ctrl+S et Ctrl+O.
+> **Done on 13/12/2026** (branch `lot0-tests`). All 21 items are handled.
+> - Below 900 px, the Code / Preview / Symbols tabs show one panel at a time. The palette opens as a drawer under the editor, so the text stays visible while inserting. Below 600 px, the "⋯" menu holds Folder, Clean, æ/œ, Style and JSON.
+> - Three choices made along the way:
+>   - 3.10: "Ouvrir…" on a `.json` file asks for confirmation before importing the parameters. The JSON dialog also has an "Import a file…" button.
+>   - 3.8: in Chrome and Edge, "Enregistrer" (Save) on a file outside a folder (new, GregoBase) now opens the save dialog instead of downloading. Later saves go to the same file.
+>   - 3.5: on touch screens, the color swatches are also 44 px and wrap under their field.
+> - The home page follows the structure asked for in 3.20: what the site does, no PDF, a browser table and a screenshot of the editor (`assets/img/editeur.png`). The PDF pipeline diagram moved to the desktop section.
+> - Checked in headless Edge, at 390 px (simulated touch) and 1440 px, on the 4 pages, with no JavaScript errors:
+>   - no horizontal scrolling, a single `<h1>` per page and a correct `aria-current`;
+>   - no touch target under 44 px in the editor, and no font under 16 px in the fields;
+>   - Escape closes the dialog and gives the focus back to the original button;
+>   - the preview handle can be moved with the keyboard;
+>   - the GregoBase search exposes the combobox pattern.
+> - To check by hand:
+>   - on a real iPhone and a real Android phone: the virtual keyboard (`visualViewport`), zoom on focus and the hidden "Dossier…" (Folder) button;
+>   - in Firefox: limited mode, "Télécharger" (Download) and the `webkitdirectory` fallback with subfolders;
+>   - in Chrome or Edge: Ctrl+S and Ctrl+O.
 
-**Mise en page (vérifié sur captures)**
+**Layout (checked on screenshots)**
 
-| # | Tâche | Où | Cert. | Taille |
+| # | Task | Where | Cert. | Size |
 |---|---|---|---|---|
-| 3.1 | **Panneaux sur mobile (D4)** : remplacer les `style.display` en ligne par des classes. Sous 900 px, une barre d'onglets Code / Aperçu / Symboles affiche un seul panneau à la fois, en utilisant enfin `.mobile-open` | [editor.js:205](site/assets/js/editor.js#L205), [editor.js:1777-1782](site/assets/js/editor.js#L1777-L1782), [style.css:466-475](site/assets/css/style.css#L466-L475) | C | M |
-| 3.2 | **Barre d'outils compacte** sous 600 px : menu « ⋯ » pour Nettoyer, Style, JSON et Dossier. Bandeau bêta refermable (mémorisé). Sous-titre de l'en-tête masqué | [editor.html:13-56](site/editor.html#L13-L56), [style.css:156-171](site/assets/css/style.css#L156-L171) | C | M |
-| 3.3 | `height: 100dvh` (avec `100vh` en repli), et `visualViewport` pour s'adapter au clavier virtuel | [style.css:131](site/assets/css/style.css#L131) | P | S |
-| 3.4 | **Zoom automatique iOS** : sous `@media (pointer: coarse)`, passer `input`, `select`, `textarea` et `.CodeMirror` à 16 px | [style.css:75](site/assets/css/style.css#L75), [style.css:175](site/assets/css/style.css#L175), [style.css:237](site/assets/css/style.css#L237), [style.css:300](site/assets/css/style.css#L300) | C | S |
-| 3.5 | **Cibles tactiles** de 44 px minimum : 33 éléments mesurés en dessous (`nav-prev`/`next` 30×26, ✕ 23×23, pastilles 18×18…) | `style.css` | C | S |
-| 3.6 | Poignée de redimensionnement : passer aux Pointer Events (`setPointerCapture`, `touch-action: none`) et la rendre accessible au clavier (`role="separator"`) | [editor.js:242](site/assets/js/editor.js#L242) | C | S |
-| 3.7 | Résultats GregoBase : largeur `min(92vw, 420px)` sous 600 px. Palette en grille de 44 px en tiroir | [style.css:179](site/assets/css/style.css#L179) | C | S |
+| 3.1 | **Panels on mobile (D4)**: replace the inline `style.display` with classes. Below 900 px, a Code / Preview / Symbols tab bar shows one panel at a time, finally using `.mobile-open` | [editor.js:205](site/assets/js/editor.js#L205), [editor.js:1777-1782](site/assets/js/editor.js#L1777-L1782), [style.css:466-475](site/assets/css/style.css#L466-L475) | C | M |
+| 3.2 | **Compact toolbar** below 600 px: "⋯" menu for Clean, Style, JSON and Folder. Closable beta banner (remembered). Header subtitle hidden | [editor.html:13-56](site/editor.html#L13-L56), [style.css:156-171](site/assets/css/style.css#L156-L171) | C | M |
+| 3.3 | `height: 100dvh` (with `100vh` as fallback), and `visualViewport` to adapt to the virtual keyboard | [style.css:131](site/assets/css/style.css#L131) | P | S |
+| 3.4 | **iOS automatic zoom**: under `@media (pointer: coarse)`, set `input`, `select`, `textarea` and `.CodeMirror` to 16 px | [style.css:75](site/assets/css/style.css#L75), [style.css:175](site/assets/css/style.css#L175), [style.css:237](site/assets/css/style.css#L237), [style.css:300](site/assets/css/style.css#L300) | C | S |
+| 3.5 | **Touch targets** of at least 44 px: 33 elements measured below that (`nav-prev`/`next` 30×26, ✕ 23×23, swatches 18×18…) | `style.css` | C | S |
+| 3.6 | Resize handle: switch to Pointer Events (`setPointerCapture`, `touch-action: none`) and make it keyboard accessible (`role="separator"`) | [editor.js:242](site/assets/js/editor.js#L242) | C | S |
+| 3.7 | GregoBase results: width `min(92vw, 420px)` below 600 px. Palette as a 44 px grid in a drawer | [style.css:179](site/assets/css/style.css#L179) | C | S |
 
-**Logique d'interface et retour à l'utilisateur**
+**Interface logic and user feedback**
 
-| # | Tâche | Où | Cert. | Taille |
+| # | Task | Where | Cert. | Size |
 |---|---|---|---|---|
-| 3.8 | **Navigateurs sans File System Access** (iOS, Firefox, Safari) : masquer « Dossier… » s'il ne fonctionne pas, renommer « Enregistrer » en « Télécharger », et afficher « Mode limité » | [editor.js:1293](site/assets/js/editor.js#L1293), [editor.js:1340-1360](site/assets/js/editor.js#L1340-L1360), [editor.js:1688-1700](site/assets/js/editor.js#L1688-L1700) | C | S |
-| 3.9 | Repli fichier : autoriser `.json`, gérer les sous-dossiers de `webkitdirectory`, et appeler `click()` avant tout `await` (sinon le navigateur bloque l'ouverture) | [editor.js:1324-1380](site/assets/js/editor.js#L1324-L1380) | C | S |
-| 3.10 | Un seul point d'entrée pour le JSON (pas d'import silencieux par « Ouvrir… »). Afficher le Typo.json actif dans la barre de statut | [editor.js:1293-1315](site/assets/js/editor.js#L1293-L1315) | C | S |
-| 3.11 | Désactiver `nav-files` quand aucun dossier n'est ouvert | [editor.js:1433-1439](site/assets/js/editor.js#L1433-L1439) | C | S |
-| 3.12 | Raccourcis **Ctrl/Cmd+S** et **Ctrl/Cmd+O** (`extraKeys` de CodeMirror et `keydown` global) | `editor.js` | C | S |
-| 3.13 | Messages temporaires (toasts) et `aria-live="polite"` sur `#status-msg`. Ne pas afficher « Enregistré » quand c'est un téléchargement | [style.css:310](site/assets/css/style.css#L310) | C | S |
-| 3.14 | État vide : ouvrir l'aperçu par défaut au-delà de 1200 px, avec un exemple et un court message « Ouvrir / Chercher / Taper » | `editor.js` | C | S |
-| 3.15 | Mémoriser dans localStorage l'état ouvert/fermé de la palette et de l'aperçu, et le format d'export | `editor.js` | C | S |
+| 3.8 | **Browsers without File System Access** (iOS, Firefox, Safari): hide "Dossier…" when it cannot work, rename "Enregistrer" to "Télécharger", and show "Mode limité" (limited mode) | [editor.js:1293](site/assets/js/editor.js#L1293), [editor.js:1340-1360](site/assets/js/editor.js#L1340-L1360), [editor.js:1688-1700](site/assets/js/editor.js#L1688-L1700) | C | S |
+| 3.9 | File fallback: allow `.json`, handle `webkitdirectory` subfolders, and call `click()` before any `await` (otherwise the browser blocks the picker) | [editor.js:1324-1380](site/assets/js/editor.js#L1324-L1380) | C | S |
+| 3.10 | A single entry point for JSON (no silent import through "Ouvrir…"). Show the active Typo.json in the status bar | [editor.js:1293-1315](site/assets/js/editor.js#L1293-L1315) | C | S |
+| 3.11 | Disable `nav-files` when no folder is open | [editor.js:1433-1439](site/assets/js/editor.js#L1433-L1439) | C | S |
+| 3.12 | **Ctrl/Cmd+S** and **Ctrl/Cmd+O** shortcuts (CodeMirror `extraKeys` and a global `keydown`) | `editor.js` | C | S |
+| 3.13 | Temporary messages (toasts) and `aria-live="polite"` on `#status-msg`. Do not show "Enregistré" (Saved) when it is a download | [style.css:310](site/assets/css/style.css#L310) | C | S |
+| 3.14 | Empty state: open the preview by default above 1200 px, with an example and a short "Open / Search / Type" message | `editor.js` | C | S |
+| 3.15 | Remember in localStorage whether the palette and the preview are open, and the export format | `editor.js` | C | S |
 
-**Accessibilité et cohérence**
+**Accessibility and consistency**
 
-| # | Tâche | Où | Cert. | Taille |
+| # | Task | Where | Cert. | Size |
 |---|---|---|---|---|
-| 3.16 | Modales : utiliser `<dialog>` avec `showModal()`, pour avoir Échap, le piège de focus et le retour du focus au bouton d'origine. Limiter `pre-wrap` à `#prompt-body` (grands blancs dans l'aide) | [editor.html:107-138](site/editor.html#L107-L138), [style.css:123](site/assets/css/style.css#L123) | C | M |
-| 3.17 | `:focus-visible` bien visible. `aria-label` sur ✕, `<`, `>`, les pastilles et la palette. Motif ARIA combobox pour la recherche GregoBase | [style.css:81](site/assets/css/style.css#L81), [editor.html:21-83](site/editor.html#L21-L83) | C | S/M |
-| 3.18 | Un vrai `<h1>` sur l'éditeur, l'aide et la FAQ. Contraste de `#chant .hint` (#999 sur blanc, soit 2,8:1). Barres de défilement visibles sous `(hover: none)` | [style.css:18-36](site/assets/css/style.css#L18-L36) | C | S |
-| 3.19 | **En-tête commun** aux 4 pages, avec `aria-current`. Navigation de l'accueil visible dès le chargement (aujourd'hui elle n'apparaît qu'après 120 px de défilement) | [index.html:13](site/index.html#L13), [style.css:430](site/assets/css/style.css#L430) | C | M |
-| 3.20 | Accueil : présenter d'abord ce que fait le site (pas de PDF côté web), indiquer la compatibilité des navigateurs (`queryLocalFonts` ne marche que sous Chrome/Edge) et ajouter une capture de l'éditeur web | [index.html](site/index.html) | C | S |
-| 3.21 | Accents manquants (« Parametres importes », « Enregistrement annule », « Ecraser ») et coquille « a a m » | [editor.js:489](site/assets/js/editor.js#L489), [editor.js:1310](site/assets/js/editor.js#L1310), [editor.js:1644](site/assets/js/editor.js#L1644), [editor.js:1655](site/assets/js/editor.js#L1655), [editor.html:64](site/editor.html#L64) | C | S |
+| 3.16 | Dialogs: use `<dialog>` with `showModal()`, to get Escape, the focus trap and focus return to the original button. Limit `pre-wrap` to `#prompt-body` (large gaps in the help) | [editor.html:107-138](site/editor.html#L107-L138), [style.css:123](site/assets/css/style.css#L123) | C | M |
+| 3.17 | A clearly visible `:focus-visible`. `aria-label` on ✕, `<`, `>`, the swatches and the palette. ARIA combobox pattern for the GregoBase search | [style.css:81](site/assets/css/style.css#L81), [editor.html:21-83](site/editor.html#L21-L83) | C | S/M |
+| 3.18 | A real `<h1>` on the editor, help and FAQ pages. Contrast of `#chant .hint` (#999 on white, i.e. 2.8:1). Visible scrollbars under `(hover: none)` | [style.css:18-36](site/assets/css/style.css#L18-L36) | C | S |
+| 3.19 | **Shared header** for the 4 pages, with `aria-current`. Home page navigation visible on load (today it only appears after scrolling 120 px) | [index.html:13](site/index.html#L13), [style.css:430](site/assets/css/style.css#L430) | C | M |
+| 3.20 | Home page: first present what the site does (no PDF on the web side), state browser support (`queryLocalFonts` only works in Chrome/Edge) and add a screenshot of the web editor | [index.html](site/index.html) | C | S |
+| 3.21 | Missing accents ("Parametres importes", "Enregistrement annule", "Ecraser") and the "a a m" typo | [editor.js:489](site/assets/js/editor.js#L489), [editor.js:1310](site/assets/js/editor.js#L1310), [editor.js:1644](site/assets/js/editor.js#L1644), [editor.js:1655](site/assets/js/editor.js#L1655), [editor.html:64](site/editor.html#L64) | C | S |
 
-### Lot 4 : export et rendu, environ 3 j
+### Lot 4: export and rendering, about 3 days
 
-> **Fait le 13/12/2026** (branche `lot0-tests`). `npm test` lance 90 tests et le test de fumée.
-> - 4.1 : l'export rend le texte courant hors écran (`exportScore`), même quand l'aperçu est fermé. Chaque hôte a sa propre séquence de rendu : un export n'annule plus l'aperçu, et l'aperçu n'annule plus un export.
-> - 4.2 : les formats de page sont composés à la largeur utile (698 px en A4 portrait), ou à la largeur du JSON si elle est plus petite en mode « Fixe ». Les pages sont coupées au milieu de l'espace entre deux systèmes (`pageSlices`) et le score est calé en haut de la page. **À reporter au bureau** (section 4).
-> - 4.3 : les polices Google utilisées (sous-ensembles latin et latin-ext) sont intégrées en data URI dans le SVG avant la conversion en PNG/JPEG. Hors ligne, l'export continue avec la police de repli.
-> - 4.4 : l'image est réduite automatiquement au-delà de 32 767 px de côté ou de 16,7 Mpx de surface, et le message de fin le signale.
-> - 4.5 : le nom des fichiers vient de `name:`, sinon du nom du fichier, plus `-p1`, `-p2`… pour plusieurs pages.
-> - Vérifié dans Edge headless, aperçu fermé, sur un Exsultet répété 8 fois, sans erreur JavaScript :
->   - le SVG et le PNG en A4 donnent 2 pages chacun, coupées entre deux portées ;
->   - les paroles sont bien en EB Garamond dans le PNG ;
->   - le PNG et le JPEG en « Score seul » donnent chacun un fichier ;
->   - l'aperçu fonctionne toujours après l'export.
+> **Done on 13/12/2026** (branch `lot0-tests`). `npm test` runs 90 tests and the smoke test.
+> - 4.1: the export renders the current text off screen (`exportScore`), even when the preview is closed. Each host has its own render sequence: an export no longer cancels the preview, and the preview no longer cancels an export.
+> - 4.2: page formats are laid out at the usable width (698 px in A4 portrait), or at the JSON width if it is smaller in "Fixe" (fixed) mode. Pages break in the middle of the space between two systems (`pageSlices`) and the score is aligned to the top of the page. **To port to the desktop** (section 4).
+> - 4.3: the Google fonts in use (latin and latin-ext subsets) are embedded as data URIs in the SVG before conversion to PNG/JPEG. Offline, the export goes on with the fallback font.
+> - 4.4: the image is scaled down automatically beyond 32,767 px per side or 16.7 Mpx of area, and the final message says so.
+> - 4.5: file names come from `name:`, otherwise from the file name, plus `-p1`, `-p2`… for several pages.
+> - Checked in headless Edge, preview closed, on an Exsultet repeated 8 times, with no JavaScript errors:
+>   - the A4 SVG and PNG give 2 pages each, broken between two staves;
+>   - the lyrics are in EB Garamond in the PNG;
+>   - the "Score seul" PNG and JPEG each give one file;
+>   - the preview still works after the export.
 
-| # | Tâche | Où | Cert. | Taille |
+| # | Task | Where | Cert. | Size |
 |---|---|---|---|---|
-| 4.1 | **L'export doit porter sur le texte courant** : rendu hors écran à partir de `cm.getValue()`. Aujourd'hui, l'export reprend le SVG affiché, qui peut être celui du fichier précédent si l'aperçu est fermé ou pendant les 400 ms d'attente | [editor.js:186](site/assets/js/editor.js#L186), `doExport` | C | M |
-| 4.2 | **Pagination A4/Letter** : refaire la mise en page à la largeur utile de la page (698 px en A4 portrait) et couper entre deux systèmes (`score.lines[i].bounds`), pas tous les 1027 px. Le bureau a la même limite : porter la correction là-bas ensuite | [preview.js:1254](site/assets/js/preview.js#L1254) (`pageTiles`) | C | L |
-| 4.3 | Polices intégrées (`@font-face` en data URI) dans le SVG exporté en PNG/JPEG, pour que la police par défaut s'applique | [preview.js:1382](site/assets/js/preview.js#L1382) | P | M |
-| 4.4 | Limite de taille des canvas : réduire l'échelle automatiquement (32 767 px, 16,7 Mpx sur iOS), ou proposer le format A4 | [preview.js:1376](site/assets/js/preview.js#L1376) | P | S |
-| 4.5 | Nom des fichiers exportés : utiliser `currentStem()`, qui existe mais n'est pas appelé, au lieu de « score » | [editor.js:1734-1745](site/assets/js/editor.js#L1734-L1745) | C | S |
+| 4.1 | **The export must use the current text**: off-screen rendering from `cm.getValue()`. Today the export reuses the displayed SVG, which can be the previous file's if the preview is closed or during the 400 ms delay | [editor.js:186](site/assets/js/editor.js#L186), `doExport` | C | M |
+| 4.2 | **A4/Letter pagination**: lay out again at the usable page width (698 px in A4 portrait) and break between two systems (`score.lines[i].bounds`), not every 1027 px. The desktop has the same limit: port the fix there afterwards | [preview.js:1254](site/assets/js/preview.js#L1254) (`pageTiles`) | C | L |
+| 4.3 | Embedded fonts (`@font-face` as data URIs) in the SVG exported to PNG/JPEG, so the default font applies | [preview.js:1382](site/assets/js/preview.js#L1382) | P | M |
+| 4.4 | Canvas size limit: scale down automatically (32,767 px, 16.7 Mpx on iOS), or suggest the A4 format | [preview.js:1376](site/assets/js/preview.js#L1376) | P | S |
+| 4.5 | Exported file names: use `currentStem()`, which exists but is never called, instead of "score" | [editor.js:1734-1745](site/assets/js/editor.js#L1734-L1745) | C | S |
 
-### Lot 5 : GregoBase, environ 1,5 j
+### Lot 5: GregoBase, about 1.5 days
 
-> **Fait le 13/12/2026** (branche `lot0-tests`). `npm test` lance 97 tests et le test de fumée.
-> - 5.1 : au lieu de fflate, une décompression gzip écrite dans `gregobase.js` (~150 lignes, sans dépendance). Elle est testée contre zlib sur tous les niveaux et tous les types de blocs, et sur les vrais shards. Elle ne sert que si `DecompressionStream` manque.
-> - 5.2 : une promesse de shard en échec est retirée du cache.
-> - 5.3 : seuls les chants qui ont un `.gabc` sont indexés. Le garde-fou compare maintenant les chants écrits au total du dump.
-> - 5.4 : les chaînes normalisées sont calculées une fois au chargement de l'index. Une frappe « a » prend maintenant 65 ms, contre 430 ms avant. `gregobase-meta.json` ne sert plus qu'au repli `csv.php` : il ne peut plus écraser les données de l'index statique.
-> - 5.5 : la case « Insérer au curseur » se trouve en bas des résultats ; Maj+Entrée et Maj+clic font la même chose. Comme au bureau, seul le corps est inséré si le document a déjà un `%%`.
-> - Vérifié dans Edge headless, `DecompressionStream` supprimé, sans erreur JavaScript :
->   - une partition s'ouvre sans passer par le proxy ;
->   - après une première erreur réseau, le shard se recharge ;
->   - l'insertion au curseur laisse un seul `%%` et un seul `name:` ;
->   - Entrée ouvre toujours la partition comme nouveau document.
+> **Done on 13/12/2026** (branch `lot0-tests`). `npm test` runs 97 tests and the smoke test.
+> - 5.1: instead of fflate, a gzip decompressor written in `gregobase.js` (~150 lines, no dependency). It is tested against zlib on every level and block type, and on the real shards. It is only used when `DecompressionStream` is missing.
+> - 5.2: a failed shard promise is removed from the cache.
+> - 5.3: only chants that have a `.gabc` are indexed. The safeguard now compares the chants written with the total in the dump.
+> - 5.4: normalized strings are computed once when the index loads. Typing "a" now takes 65 ms, against 430 ms before. `gregobase-meta.json` is only used for the `csv.php` fallback: it can no longer overwrite the static index data.
+> - 5.5: the "Insérer au curseur" (insert at cursor) checkbox is at the bottom of the results; Shift+Enter and Shift+click do the same. As on the desktop, only the body is inserted when the document already has a `%%`.
+> - Checked in headless Edge, with `DecompressionStream` removed, with no JavaScript errors:
+>   - a score opens without going through the proxy;
+>   - after a first network error, the shard loads again;
+>   - inserting at the cursor leaves a single `%%` and a single `name:`;
+>   - Enter still opens the score as a new document.
 
-| # | Tâche | Où | Cert. | Taille |
+| # | Task | Where | Cert. | Size |
 |---|---|---|---|---|
-| 5.1 | Décompression gzip en JavaScript (fflate, ≈ 8 Ko) quand `DecompressionStream` manque, au lieu du proxy `/api/gregobase` qui n'existe pas sur Pages | [gregobase.js](site/assets/js/gregobase.js) | C | S |
-| 5.2 | `shardCache` : retirer du cache une promesse rejetée, sinon une seule erreur réseau bloque le shard | [gregobase.js:226](site/assets/js/gregobase.js#L226) | C | S |
-| 5.3 | Ne pas indexer les 26 chants sans GABC (`index.push` vient avant la vérification) | [tools/build-gregobase-site.mjs](tools/build-gregobase-site.mjs) | C | S |
-| 5.4 | Performances : précalculer les chaînes normalisées (aujourd'hui 430 ms par frappe pour « a »). Ne plus charger `gregobase-meta.json` quand l'index statique est disponible : il est plus ancien et écrase les données | [gregobase.js](site/assets/js/gregobase.js) | C | S |
-| 5.5 | *(Optionnel)* « Insérer le corps au curseur », comme au bureau (commit 9f31338) | [editor.js:1580-1596](site/assets/js/editor.js#L1580-L1596) | C | S |
+| 5.1 | Gzip decompression in JavaScript (fflate, ≈ 8 KB) when `DecompressionStream` is missing, instead of the `/api/gregobase` proxy, which does not exist on Pages | [gregobase.js](site/assets/js/gregobase.js) | C | S |
+| 5.2 | `shardCache`: remove a rejected promise from the cache, otherwise a single network error blocks the shard | [gregobase.js:226](site/assets/js/gregobase.js#L226) | C | S |
+| 5.3 | Do not index the 26 chants without GABC (`index.push` comes before the check) | [tools/build-gregobase-site.mjs](tools/build-gregobase-site.mjs) | C | S |
+| 5.4 | Performance: precompute the normalized strings (today 430 ms per keystroke for "a"). Stop loading `gregobase-meta.json` when the static index is available: it is older and overwrites the data | [gregobase.js](site/assets/js/gregobase.js) | C | S |
+| 5.5 | *(Optional)* "Insert the body at the cursor", as on the desktop (commit 9f31338) | [editor.js:1580-1596](site/assets/js/editor.js#L1580-L1596) | C | S |
 
-### Lot 6 : modèles d'en-tête (port de la fonction du bureau), environ 4 à 5 j
+### Lot 6: header templates (port of the desktop feature), about 4 to 5 days
 
-> **Fait le 14/12/2026** (branche `lot0-tests`). `npm test` lance 109 tests et le test de fumée.
-> - 6.1 : le cœur avait été porté au lot 2. S'y ajoutent l'édition ligne à ligne (`withValue`, `withField`, `without`) et l'export JSON des modèles.
-> - 6.2 : `saveStore` copie l'ancienne valeur dans `gabc-header-templates.bak` et refuse d'écraser des modèles illisibles sans confirmation. Le JSON d'exemple de `docs/en-tetes.md` se relit à l'identique.
-> - 6.3 : `resolveWithForm`, comme au bureau. Un second formulaire n'apparaît que pour les questions qui dépendent d'une réponse. Le site ne nettoie pas un dossier entier d'un coup : le modèle est donc demandé au premier « Nettoyer » dans un dossier, puis gardé pour tous ses fichiers jusqu'au changement de dossier.
-> - 6.4 : « Nouveau » et la page vierge partent du modèle par défaut.
-> - 6.5 : le panneau En-tête est une fenêtre (« En-tête… »), lisible aussi sur mobile. La fenêtre « Modèles… » reprend l'onglet En-têtes des Paramètres du bureau : liste, champs, office-part, aperçu, import et export. Les champs deviennent des cartes sur petit écran.
-> - 6.6 : bouton `<clear>` ajouté.
+> **Done on 14/12/2026** (branch `lot0-tests`). `npm test` runs 109 tests and the smoke test.
+> - 6.1: the core was ported in lot 2. Added: line-by-line editing (`withValue`, `withField`, `without`) and JSON export of the templates.
+> - 6.2: `saveStore` copies the previous value into `gabc-header-templates.bak` and refuses to overwrite unreadable templates without confirmation. The sample JSON in `docs/en-tetes.md` reads back identically.
+> - 6.3: `resolveWithForm`, as on the desktop. A second form only appears for questions that depend on an answer. The site does not clean a whole folder at once, so the template was asked at the first "Nettoyer" (Clean) in a folder, then kept for all its files until the folder changed (replaced after lot 7, see below).
+> - 6.4: "Nouveau" (New) and the blank page start from the default template.
+> - 6.5: the header panel is a dialog ("En-tête…"), also readable on mobile. The "Modèles…" (Templates) dialog follows the Headers tab of the desktop Settings: list, fields, office-part, preview, import and export. Fields become cards on small screens.
+> - 6.6: `<clear>` button added.
 
-À commencer après 2.13. Références au bureau : `docs/en-tetes.md`, `core/header_templates.py`, `core/gabc_header.py`, `views/header_form.py` et `views/settings_dialog.py`.
+Start after 2.13. Desktop references: `docs/en-tetes.md`, `core/header_templates.py`, `core/gabc_header.py`, `views/header_form.py` and `views/settings_dialog.py`.
 
-| # | Tâche | Taille |
+| # | Task | Size |
 |---|---|---|
-| 6.1 | Porter en JavaScript `header_templates.py` (champs à conserver, demander, forcer ou calculer, variables `{fichier}`, `{date}`, `{annee}`, `{clé}`, au plus 2 annotations) et le choix du modèle (imposé, selon l'`office-part`, sinon par défaut) | M |
-| 6.2 | Stocker les modèles dans localStorage (`gabc-header-templates`, même JSON version 1 que le bureau). Import et export d'un fichier pour l'échange avec le bureau | S |
-| 6.3 | Formulaire groupé (une modale pour toutes les valeurs manquantes), avec un choix unique par dossier | M |
-| 6.4 | « Nouveau » à partir du modèle par défaut, à la place de `NEW_GABC_TEMPLATE` qui est figé ([editor.js:15](site/assets/js/editor.js#L15)) | S |
-| 6.5 | Panneau En-tête dans l'éditeur, et page de réglages des modèles | L |
-| 6.6 | Bouton `<clear>` dans la palette, après `<v>` (commit d3e3489) ([palette-data.js:117-128](site/assets/js/palette-data.js#L117-L128)) | S |
+| 6.1 | Port `header_templates.py` to JavaScript (fields to keep, ask, force or compute, variables `{fichier}`, `{date}`, `{annee}`, `{clé}`, at most 2 annotations) and the template choice (forced, by `office-part`, otherwise the default) | M |
+| 6.2 | Store the templates in localStorage (`gabc-header-templates`, same version 1 JSON as the desktop). File import and export to exchange with the desktop | S |
+| 6.3 | Grouped form (one dialog for all missing values), with a single choice per folder | M |
+| 6.4 | "Nouveau" from the default template, instead of the fixed `NEW_GABC_TEMPLATE` ([editor.js:15](site/assets/js/editor.js#L15)) | S |
+| 6.5 | Header panel in the editor, and a template settings page | L |
+| 6.6 | `<clear>` button in the palette, after `<v>` (commit d3e3489) ([palette-data.js:117-128](site/assets/js/palette-data.js#L117-L128)) | S |
 
-### Lot 7 : finitions, serveur, documentation, environ 1,5 j
+### Lot 7: finishing touches, server, documentation, about 1.5 days
 
-> **Fait le 14/12/2026** (branche `lot0-tests`), sauf 7.5. `npm test` lance 116 tests et le test de fumée.
-> - 7.1 : `server.mjs` écoute sur `127.0.0.1` (variable `HOST` pour changer), abandonne GregoBase après 20 s, réécrit les `Location` de GregoBase vers le proxy, n'envoie plus `Access-Control-Allow-Origin: *` et sert `404.html`.
-> - 7.2 : branche « format fixe » de `buildPageSvg` retirée (les formats de page passent par `buildPagedSvgs`). `rasterize`, `state.paramsLoaded` et `dirFilesJson` n'existaient déjà plus. Les trois copies des règles d'icône sont remplacées par `GABCPalette.iconJob`.
-> - 7.3 : lookbehind remplacé par un groupe capturé. Un test compare la coloration des barres à l'ancienne expression sur toutes les partitions d'exemple.
-> - 7.4 : `meta description` sur l'éditeur, Open Graph, `theme-color`, favicon PNG et `apple-touch-icon` (180 px, sans transparence) sur toutes les pages, page `404.html` (liens corrects à toute profondeur sur GitHub Pages).
-> - 7.5 : reporté (décision D6).
-> - 7.6 : README corrigé (sécurité, serveur, taille des shards, modules). Le dossier `screenshots/` inutilisé est supprimé. `gregobase-meta.json` reste versionné : il sert au repli `csv.php` du serveur local.
+> **Done on 14/12/2026** (branch `lot0-tests`), except 7.5. `npm test` runs 116 tests and the smoke test.
+> - 7.1: `server.mjs` listens on `127.0.0.1` (`HOST` variable to change it), gives up on GregoBase after 20 s, rewrites GregoBase `Location` headers to the proxy, no longer sends `Access-Control-Allow-Origin: *` and serves `404.html`.
+> - 7.2: the "fixed format" branch of `buildPageSvg` is removed (page formats go through `buildPagedSvgs`). `rasterize`, `state.paramsLoaded` and `dirFilesJson` no longer existed. The three copies of the icon rules are replaced by `GABCPalette.iconJob`.
+> - 7.3: lookbehind replaced by a captured group. A test compares the bar highlighting with the old expression on every sample score.
+> - 7.4: `meta description` on the editor, Open Graph, `theme-color`, PNG favicon and `apple-touch-icon` (180 px, no transparency) on every page, `404.html` page (correct links at any depth on GitHub Pages).
+> - 7.5: postponed (decision D6).
+> - 7.6: README corrected (security, server, shard size, modules). The unused `screenshots/` folder is removed. `gregobase-meta.json` stays versioned: it is used by the `csv.php` fallback of the local server.
 
-| # | Tâche | Où | Taille |
+| # | Task | Where | Size |
 |---|---|---|---|
-| 7.1 | `server.mjs` : écouter sur `127.0.0.1` seulement (aujourd'hui toutes les interfaces, avec un proxy en `ACAO: *`), ajouter un délai d'expiration vers l'amont et relayer l'en-tête `Location` | [server.mjs](server.mjs) | S |
-| 7.2 | Supprimer le code mort : `buildPageSvg` en format fixe, `rasterize` avec `fmt.w`, `state.paramsLoaded`, `dirFilesJson`. Regrouper les trois copies de `helpJobFor`/`iconJobFor` (`editor.js` et `aide.html`) | `editor.js`, `preview.js`, `aide.html` | S |
-| 7.3 | `gabc-mode.js:67` : supprimer le lookbehind, qui casse la coloration sous Safari < 16.4 | [gabc-mode.js:67](site/assets/js/gabc-mode.js#L67) | S |
-| 7.4 | SEO et partage : `meta description` sur toutes les pages, Open Graph, `theme-color`, favicon PNG et `apple-touch-icon`, page `404.html` | `site/*.html` | S |
-| 7.5 | *(Selon D6)* PWA : manifest et service worker qui met en cache l'interface (TexSurge, CodeMirror, index GregoBase) | `site/` | M |
-| 7.6 | README : corriger la section Sécurité (`innerHTML` et écoute réseau), la taille des shards (≈ 5,2 Mo), les captures non utilisées (`screenshots/`, 245 Ko) et le `gregobase-meta.json` versionné en double | [README.md](README.md) | S |
+| 7.1 | `server.mjs`: listen on `127.0.0.1` only (today on every interface, with an `ACAO: *` proxy), add a timeout towards the upstream and pass the `Location` header on | [server.mjs](server.mjs) | S |
+| 7.2 | Remove dead code: fixed-format `buildPageSvg`, `rasterize` with `fmt.w`, `state.paramsLoaded`, `dirFilesJson`. Merge the three copies of `helpJobFor`/`iconJobFor` (`editor.js` and `aide.html`) | `editor.js`, `preview.js`, `aide.html` | S |
+| 7.3 | `gabc-mode.js:67`: remove the lookbehind, which breaks highlighting on Safari < 16.4 | [gabc-mode.js:67](site/assets/js/gabc-mode.js#L67) | S |
+| 7.4 | SEO and sharing: `meta description` on every page, Open Graph, `theme-color`, PNG favicon and `apple-touch-icon`, `404.html` page | `site/*.html` | S |
+| 7.5 | *(Depending on D6)* PWA: manifest and a service worker that caches the interface (TexSurge, CodeMirror, GregoBase index) | `site/` | M |
+| 7.6 | README: fix the Security section (`innerHTML` and network listening), the shard size (≈ 5.2 MB), the unused screenshots (`screenshots/`, 245 KB) and the `gregobase-meta.json` versioned twice | [README.md](README.md) | S |
 
-### Après le lot 7 : simplification et retouches visuelles
+### After lot 7: simplification and visual touch-ups
 
-> **Fait le 14/12/2026**, à la demande de l'utilisateur, avant la mise en ligne.
-> - La gestion par dossier est retirée : plus de bouton « Dossier… », plus de navigation `<` liste `>`, plus de `Typo.json` lu ou écrit à côté des partitions. Elle reste une fonction du bureau. Cela remplace 2.3, 2.8 (clé de brouillon : le nom seul), 3.9 et 3.11 pour la partie dossier, ainsi que le « choix unique par dossier » de 6.3.
-> - Les réglages de l'aperçu sont mémorisés dans le navigateur (`gabc-preview-params`) dès qu'on les change. « JSON… » permet de les éditer, d'importer un `Typo.json`, de l'exporter ou de revenir aux valeurs par défaut.
-> - « Nettoyer » utilise le modèle choisi dans « En-tête… » (automatique par défaut).
-> - L'option des ligatures æ/œ passe dans le panneau Paramètres (rubrique « Nettoyage »). C'est un réglage du navigateur, pas enregistré dans `Typo.json`.
-> - Les barres de division restent noires par défaut : `linecolor` ne colore plus que les portées et les lignes de neumes, et `divider-color` reste le seul réglage qui colore les barres.
-> - Les liserés de couleur sont remplacés : messages teintés avec ✓ ou ⚠, encadré « Ce que le site ne fait pas » teinté, lien de page actif sur fond seul, tiroir de palette avec une ombre, boutons enfoncés (Aperçu, Symboles, Paramètres) en teinte discrète.
+> **Done on 14/12/2026**, at the user's request, before going live.
+> - Folder handling is removed: no "Dossier…" button, no `<` list `>` navigation, no `Typo.json` read or written next to the scores. It stays a desktop feature. This replaces the folder part of 2.3, 2.8 (draft key: the name alone), 3.9 and 3.11, as well as the "single choice per folder" of 6.3.
+> - Preview settings are stored in the browser (`gabc-preview-params`) as soon as they change. "JSON…" edits them, imports or exports a `Typo.json`, or resets them to the defaults.
+> - "Nettoyer" uses the template chosen in "En-tête…" (automatic by default).
+> - The æ/œ ligature option moves to the Parameters panel ("Nettoyage" section). It is a browser setting, not saved in `Typo.json`.
+> - Division bars stay black by default: `linecolor` now only colors the staff lines and neume lines, and `divider-color` is the only setting that colors the bars.
+> - The colored edge stripes are replaced: tinted messages with ✓ or ⚠, a tinted "Ce que le site ne fait pas" (what the site does not do) box, active page link with a background only, a shadow on the palette drawer, pressed buttons (Preview, Symbols, Parameters) with a subtle tint.
+> - The editor header is laid out like the other pages (links on the right).
+> - Palette: new "Espacement" (spacing) section where the `f g`, `f/g` and `f//g` buttons insert only the separator at the cursor, whatever the notes. Grouping button names are corrected, and the punctum mora icon is no longer stretched.
+> - GregoBase data: `gregobase_online.sql` left the GregoBase repository on 12/12/2026, which broke the deployment (404). `pages.yml` now downloads the public dump that GregoBase writes every night (`https://gregobase.selapa.net/downloads/gregobase.sql.gz`, chants under copyright left out). Built locally from it: 20,843 chants in 106 shards (4.9 MB).
 
 ---
 
-## 4. Points à reporter ensuite au bureau
+## 4. Items to port to the desktop afterwards
 
-L'audit web a trouvé des défauts qui existent aussi dans `gabc-tools` :
-- les sauts de ligne après `(;)` décidés d'après la première occurrence (2.14). Corrigé côté web. Au bureau, `kyriale.gabc` garde en plus une ligne vide après le dernier `(::)` ;
-- la pagination d'export qui coupe une portée (4.2). Corrigé côté web : composition à la largeur utile, puis coupure entre deux systèmes (`pageSlices` dans `preview.js`) ;
-- les décisions D2 (`\*`) et D3 (ligatures), à appliquer pareil des deux côtés ;
-- `tools/build-gregobase-meta.mjs`, qui n'existe que côté web.
-- la palette (14/12/2026, côté web) : nouvelle section « Espacement » où les boutons `f g`, `f/g` et `f//g` insèrent seulement le séparateur au curseur, quelles que soient les notes (au lieu des groupes figés `f gh`, `f/gh`, `f//gh` nommés « liaison »). Les noms de la section Groupement sont aussi précisés, et l'icône du punctum mora n'est plus étirée.
+The web audit found defects that also exist in `gabc-tools`:
+- line breaks after `(;)` decided from the first occurrence (2.14). Fixed on the web side. On the desktop, `kyriale.gabc` also keeps an empty line after the last `(::)`;
+- export pagination that cuts through a staff (4.2). Fixed on the web side: layout at the usable width, then breaks between two systems (`pageSlices` in `preview.js`);
+- decisions D2 (`\*`) and D3 (ligatures), to apply the same way on both sides;
+- `tools/build-gregobase-meta.mjs`, which only exists on the web side;
+- the palette (14/12/2026, web side): new "Espacement" section where the `f g`, `f/g` and `f//g` buttons insert only the separator at the cursor, whatever the notes (instead of the fixed groups `f gh`, `f/gh`, `f//gh` named "liaison"). The Grouping section names are also clarified, and the punctum mora icon is no longer stretched.
 
-## 5. Estimation globale
+The removal of `gregobase_online.sql` from the GregoBase repository does not affect the desktop app, which does not use it.
 
-| Lot | Durée | Gain principal |
+## 5. Overall estimate
+
+| Lot | Duration | Main gain |
 |---|---|---|
-| 0 Tests et CI | ~1 j | Éviter les régressions |
-| 1 Critiques | ~1 j | Exports corrects, XSS fermée, rendu identique au bureau |
-| 2 Intégrité | ~3 j | Plus de perte de paramètres ni de partitions |
-| 3 Mobile et interface | ~3-4 j | Éditeur utilisable sur téléphone et tablette |
-| 4 Export | ~3 j | Pages A4 propres, polices fidèles |
-| 5 GregoBase | ~1,5 j | Fiable sur tous les navigateurs, recherche fluide |
-| 6 Modèles d'en-tête | ~4-5 j | Même fonctionnalité qu'au bureau |
-| 7 Finitions | ~1,5 j | Sécurité locale, SEO, hors ligne |
+| 0 Tests and CI | ~1 day | Avoid regressions |
+| 1 Critical | ~1 day | Correct exports, XSS closed, rendering identical to the desktop |
+| 2 Integrity | ~3 days | No more lost parameters or scores |
+| 3 Mobile and interface | ~3-4 days | Editor usable on phones and tablets |
+| 4 Export | ~3 days | Clean A4 pages, faithful fonts |
+| 5 GregoBase | ~1.5 days | Reliable in every browser, smooth search |
+| 6 Header templates | ~4-5 days | Same feature as on the desktop |
+| 7 Finishing touches | ~1.5 days | Local security, SEO, offline |
 
-**Total : environ 18 à 20 jours.** Les lots 0 et 1 (≈ 2 j) corrigent déjà les défauts les plus visibles.
-
-## Annexes
-
-Les éléments de vérification sont dans le dossier temporaire de session : `C:\Users\msergent\AppData\Local\Temp\claude\s\824485832895\scratchpad\`.
-- Captures d'écran : sous-dossier `shots\`. Les plus utiles sont `editor-390-panels.png`, `editor-768-panels.png`, `editor-390-help.png` et `index-390.png`.
-- Scripts de reproduction : `cmp.js` (nettoyeur JS comparé aux références du bureau), `xss2.cjs`, `strip2.cjs` (export « Score seul »), `perf.cjs` et `clean.cjs`.
+**Total: about 18 to 20 days.** Lots 0 and 1 (≈ 2 days) already fix the most visible defects.

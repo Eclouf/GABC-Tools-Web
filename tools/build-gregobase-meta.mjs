@@ -1,5 +1,6 @@
-/* Genere site/assets/data/gregobase-meta.json depuis gregobase_online.sql
- * (dump officiel du depot gregorio-project/GregoBase).
+/* Genere site/assets/data/gregobase-meta.json depuis le dump SQL de
+ * GregoBase (gregobase.sql publie chaque nuit sur
+ * https://gregobase.selapa.net/downloads/, ex-gregobase_online.sql).
  *
  * Pour chaque chant : [id, version, mode] — utilise par la recherche
  * GregoBase de l'editeur pour afficher la source (Solesmes, Dominicain…).

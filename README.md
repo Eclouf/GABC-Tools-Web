@@ -160,12 +160,16 @@ context (`ChantContext`) before pagination.
 ### GregoBase data (generation)
 
 The deployed site embeds a static copy of GregoBase, produced by
-`tools/build-gregobase-site.mjs` from the official SQL dump
-(`gregorio-project/GregoBase`, CC0 license):
+`tools/build-gregobase-site.mjs` from the public SQL dump that
+GregoBase writes every night (CC0 license; chants under copyright are
+left out), plus `include/txt.php` from `gregorio-project/GregoBase`:
 
 ```
-node tools/build-gregobase-site.mjs <gregobase_online.sql> [txt.php]
+curl -fsSL https://gregobase.selapa.net/downloads/gregobase.sql.gz | gunzip > tools/.cache/gregobase.sql
+node tools/build-gregobase-site.mjs tools/.cache/gregobase.sql [txt.php]
 ```
+
+`gregobase_online.sql` left the GregoBase repository on 2026-12-12.
 
 It writes `site/assets/data/gregobase-index.json` (id, incipit,
 usage, version, mode) and `site/assets/gabc/%04d.json.gz`:
