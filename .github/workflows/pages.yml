@@ -40,17 +40,21 @@ jobs:
       # chant, générés depuis le dump officiel (CC0) — indispensable
       # puisque Pages n'a pas de backend pour le proxy /api/gregobase/.
       # Ces fichiers sont gitignorés : ils n'alourdissent pas le dépôt.
+      # Depuis le 12/12/2026, le dump n'est plus dans le dépôt GregoBase :
+      # le site le publie chaque nuit (deploy/export.php, sans les chants
+      # sous droits) dans /downloads/.
       - name: Fetch GregoBase dump
         run: |
+          set -o pipefail
           mkdir -p tools/.cache
-          curl -fsSL -o tools/.cache/gregobase_online.sql \
-            https://raw.githubusercontent.com/gregorio-project/GregoBase/master/gregobase_online.sql
-          curl -fsSL -o tools/.cache/txt.php \
+          curl -fsSL --retry 3 https://gregobase.selapa.net/downloads/gregobase.sql.gz \
+            | gunzip > tools/.cache/gregobase.sql
+          curl -fsSL --retry 3 -o tools/.cache/txt.php \
             https://raw.githubusercontent.com/gregorio-project/GregoBase/master/include/txt.php
 
       # Echoue si le dump est vide ou tronque (garde-fou du script).
       - name: Build GregoBase site data
-        run: node tools/build-gregobase-site.mjs tools/.cache/gregobase_online.sql tools/.cache/txt.php
+        run: node tools/build-gregobase-site.mjs tools/.cache/gregobase.sql tools/.cache/txt.php
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

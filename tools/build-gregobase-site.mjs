@@ -11,8 +11,10 @@
  * decompresse via DecompressionStream('gzip') — voir gregobase.js.
  * SHARD_SIZE doit rester identique dans gregobase.js.
  *
- * Source : gregobase_online.sql (dump officiel du depot
- * gregorio-project/GregoBase) + include/txt.php (libelles d'usage).
+ * Source : dump SQL public publie chaque nuit par GregoBase
+ * (https://gregobase.selapa.net/downloads/gregobase.sql.gz, a
+ * decompresser) + include/txt.php du depot gregorio-project/GregoBase
+ * (libelles d'usage). L'ancien gregobase_online.sql convient aussi.
  * Ces fichiers sont generes au deploiement (pages.yml) et ne sont
  * PAS commites — voir .gitignore.
  *
