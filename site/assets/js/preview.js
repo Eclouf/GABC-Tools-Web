@@ -9,6 +9,12 @@
 (function () {
   'use strict';
 
+  // Traduction (assets/js/i18n.js) ; sans lui (tests Node), texte source.
+  function tr(s, v) {
+    if (window.GABCI18n) return window.GABCI18n.t(s, v);
+    return v ? s.replace(/\{(\w+)\}/g, function (a, k) { return k in v ? v[k] : a; }) : s;
+  }
+
   var SVG_NS = 'http://www.w3.org/2000/svg';
 
   /* ---------- Contexte TexSurge (meme reglages que preview.html) ---- */
@@ -19,8 +25,8 @@
   }
 
   function engineMissingMessage() {
-    return '<div class="hint">Moteur de rendu TexSurge introuvable ' +
-      '(texsurge.min.js non charge).</div>';
+    return '<div class="hint">' +
+      tr('Moteur de rendu TexSurge introuvable (texsurge.min.js non charge).') + '</div>';
   }
 
   function makeContext() {
@@ -1015,7 +1021,7 @@
     // flash blanc a chaque frappe fait clignoter l'apercu. On remplace
     // le contenu seulement quand le nouveau SVG est pret.
     if (!src || src.indexOf('%%') === -1) {
-      host.innerHTML = '<div class="hint">En attente d\'un .gabc complet (%%)…</div>';
+      host.innerHTML = '<div class="hint">' + tr('En attente d\'un .gabc complet (%%)…') + '</div>';
       fin();
       return;
     }
@@ -1215,11 +1221,11 @@
 
   // Dimensions en px a 96 dpi. 'auto' = taille naturelle du score.
   var PAGE_FORMATS = {
-    auto:     { label: 'Score seul (taille auto)', w: null,  h: null },
-    a4:       { label: 'A4 portrait (taille réelle)',    w: 794,  h: 1123 },
-    a4land:   { label: 'A4 paysage (taille réelle)',     w: 1123, h: 794 },
-    letter:   { label: 'Letter portrait (taille réelle)',w: 816,  h: 1056 },
-    letterland:{ label: 'Letter paysage (taille réelle)',w: 1056, h: 816 }
+    auto:     { label: tr('Score seul (taille auto)'), w: null,  h: null },
+    a4:       { label: tr('A4 portrait (taille réelle)'),    w: 794,  h: 1123 },
+    a4land:   { label: tr('A4 paysage (taille réelle)'),     w: 1123, h: 794 },
+    letter:   { label: tr('Letter portrait (taille réelle)'),w: 816,  h: 1056 },
+    letterland:{ label: tr('Letter paysage (taille réelle)'),w: 1056, h: 816 }
   };
 
   function getScoreSvg(host) {
@@ -1432,7 +1438,7 @@
           var msg = (host.textContent || '').trim().split('\n')[0];
           host.parentNode.removeChild(host);
           if (!svg) {
-            reject(new Error(msg || 'aucun score à exporter.'));
+            reject(new Error(msg || tr('aucun score à exporter.')));
             return;
           }
           resolve({ svg: svg, lines: lines });
@@ -1555,7 +1561,7 @@
       };
       img.onerror = function () {
         URL.revokeObjectURL(url);
-        reject(new Error('rasterisation SVG impossible.'));
+        reject(new Error(tr('rasterisation SVG impossible.')));
       };
       img.src = url;
     });
@@ -1578,7 +1584,7 @@
     return new Promise(function (resolve, reject) {
       c.toBlob(function (b) {
         if (b) resolve(b);
-        else reject(new Error('création du ' + type + ' impossible.'));
+        else reject(new Error(tr('création du {type} impossible.', { type: type })));
       }, type, quality);
     });
   }

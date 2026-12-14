@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="assets/js/i18n.js?v=1"></script>
 <title>Référence GABC — gabc-tools</title>
 <meta name="description" content="Référence des symboles GABC : neumes, clefs, barres, annotations — avec rendus TexSurge et liens vers la documentation officielle.">
 <link rel="icon" type="image/svg+xml" href="assets/img/logo.svg">
@@ -17,7 +18,7 @@
 <meta property="og:image" content="https://eclouf.github.io/GABC-Tools-Web/assets/img/editeur.png">
 <meta property="og:locale" content="fr_FR">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="assets/css/style.css?v=25">
+<link rel="stylesheet" href="assets/css/style.css?v=26">
 <style>
   .help-page { max-width: 1100px; }
   .ref-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 14px 0 6px; }
@@ -114,7 +115,7 @@
 
   <section class="section">
     <h2>Notation GABC</h2>
-    <p class="section-sub">
+    <p class="section-sub" data-i18n="aide.intro">
       <strong>gabc</strong> est une notation ASCII pour décrire des partitions
       grégoriennes, développée par les moines de l'abbaye de Sainte-Marie
       du Barroux. Chaque note est une lettre <code>a</code>–<code>m</code>
@@ -150,8 +151,8 @@
 
   <section class="section">
     <h2>Structure d'un fichier .gabc</h2>
-    <p class="section-sub">En-tête optionnel (champs <code>clé: valeur;</code>), séparateur <code>%%</code>, puis le corps de la partition.</p>
-    <div class="gabc-struct"><span class="k">name:</span> incipit de la pièce;
+    <p class="section-sub" data-i18n="aide.structure.lead">En-tête optionnel (champs <code>clé: valeur;</code>), séparateur <code>%%</code>, puis le corps de la partition.</p>
+    <div class="gabc-struct" data-i18n="aide.structure.example"><span class="k">name:</span> incipit de la pièce;
 <span class="k">office-part:</span> introitus / gradualis / tractus / offertorium / communio;
 <span class="k">mode:</span> ton du mode (1–8);
 <span class="k">annotation:</span> IN. / R./ / V./ ;
@@ -160,7 +161,7 @@
 <span class="k">manuscript:</span> manuscrit source;
 %%
 (c4) Par<span class="k">(</span>cles<span class="k">)</span> tex<span class="k">(</span>tes<span class="k">)</span>te <span class="k">;</span> <span class="k">:</span> barres <span class="k">,</span> <span class="k">::</span></div>
-    <p class="section-sub" style="margin-top:14px">
+    <p class="section-sub" style="margin-top:14px" data-i18n="aide.structure.note">
       Seul <code>name</code> est obligatoire. Après <code>%%</code>, les notes
       <code>a</code>–<code>m</code> vont entre parenthèses et suivent les paroles ;
       <code>(c4)</code> fixe la clef ut à la 4ᵉ ligne.
@@ -188,15 +189,16 @@
 </main>
 
 <footer class="site-footer">
-  <p>
+  <p data-i18n="aide.footer">
     Référence GABC — <a href="index.html">gabc-tools</a> ·
     <a href="editor.html">Éditeur</a> · <a href="faq.html">FAQ</a><br>
     Documentation officielle : <a href="https://gregorio-project.github.io/" target="_blank" rel="noopener">gregorio-project.github.io</a>
   </p>
 </footer>
 
+<script>GABCI18n.apply();</script>
 <script src="assets/vendor/texsurge.min.js?v=24"></script>
-<script src="assets/js/preview.js?v=29"></script>
+<script src="assets/js/preview.js?v=30"></script>
 <script src="assets/js/palette-data.js?v=20"></script>
 <script>
 /* Construit les tableaux de symboles — memes regles d'icone que la
@@ -212,6 +214,8 @@
   var search = document.getElementById('sym-search');
   if (!Pal || !Prev || !host) return;
 
+  // Traduction (assets/js/i18n.js).
+  var tr = GABCI18n.t;
   var sections = [];
   var total = 0;
 
@@ -227,11 +231,13 @@
     secEl.id = 'sec-' + slug(title);
     var h3 = document.createElement('h3');
     var h3t = document.createElement('span');
-    h3t.textContent = title;
+    h3t.textContent = tr(title);
     h3.appendChild(h3t);
     var badge = document.createElement('span');
     badge.className = 'sec-count';
-    badge.textContent = entries.length + (entries.length > 1 ? ' symboles' : ' symbole');
+    badge.textContent = entries.length > 1
+      ? tr('{n} symboles', { n: entries.length })
+      : tr('{n} symbole', { n: entries.length });
     h3.appendChild(badge);
     secEl.appendChild(h3);
     var grid = document.createElement('div');
@@ -240,10 +246,11 @@
     entries.forEach(function (entry) {
       total++;
       var info = Pal.iconJob(title, entry);
+      var label = tr(info.name);
       var item = document.createElement('div');
       item.className = 'help-item';
       item.setAttribute('data-search',
-        (info.name + ' ' + info.code + ' ' + entry[0]).toLowerCase());
+        (label + ' ' + info.name + ' ' + info.code + ' ' + entry[0]).toLowerCase());
       var iconBox = document.createElement('div');
       iconBox.className = 'help-icon';
       var txt = document.createElement('span');
@@ -254,7 +261,7 @@
       var texts = document.createElement('div');
       var nameEl = document.createElement('div');
       nameEl.className = 'help-name';
-      nameEl.textContent = info.name;
+      nameEl.textContent = label;
       var codeEl = document.createElement('div');
       codeEl.className = 'help-code';
       codeEl.textContent = info.code;
@@ -300,11 +307,11 @@
 
     var a = document.createElement('a');
     a.href = '#sec-' + slug(title);
-    a.textContent = title;
+    a.textContent = tr(title);
     toc.appendChild(a);
   });
 
-  countEl.textContent = total + ' symboles';
+  countEl.textContent = tr('{n} symboles', { n: total });
 
   // Filtre de recherche
   function applyFilter() {
@@ -329,7 +336,9 @@
       shown += vis;
     });
     noRes.style.display = shown ? 'none' : 'block';
-    countEl.textContent = q ? shown + ' / ' + total + ' symboles' : total + ' symboles';
+    countEl.textContent = q
+      ? tr('{shown} / {total} symboles', { shown: shown, total: total })
+      : tr('{n} symboles', { n: total });
   }
 
   function highlight(el, q) {

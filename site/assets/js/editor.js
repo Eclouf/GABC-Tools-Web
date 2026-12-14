@@ -6,6 +6,12 @@
 (function () {
   'use strict';
 
+  // Traduction (assets/js/i18n.js) ; sans lui (tests Node), texte source.
+  function tr(s, v) {
+    if (window.GABCI18n) return window.GABCI18n.t(s, v);
+    return v ? s.replace(/\{(\w+)\}/g, function (a, k) { return k in v ? v[k] : a; }) : s;
+  }
+
   var P = window.GABCParams;
   var Pal = window.GABCPalette;
   var Prev = window.GABCPreview;
@@ -113,16 +119,16 @@
 
   function refreshStatus() {
     statusFile.textContent = state.fileName ? state.fileName : 'nouveau.gabc';
-    statusMod.textContent = state.dirty ? '● modifié' : '';
+    statusMod.textContent = state.dirty ? tr('● modifié') : '';
     $('btn-clean').disabled =
       !cm.getValue().includes('%%') ||
       ((state.fileName || '').toLowerCase().endsWith('.tex'));
     var dl = saveDownloads();
     var save = $('btn-save');
-    save.textContent = dl ? 'Télécharger' : 'Enregistrer';
+    save.textContent = dl ? tr('Télécharger') : tr('Enregistrer');
     save.title = dl
-      ? 'Télécharger le fichier : ce navigateur ne peut pas écrire sur le disque (Ctrl+S)'
-      : 'Enregistrer le fichier (Ctrl+S)';
+      ? tr('Télécharger le fichier : ce navigateur ne peut pas écrire sur le disque (Ctrl+S)')
+      : tr('Enregistrer le fichier (Ctrl+S)');
   }
 
   // Reglages de l'apercu, affiches dans la barre de statut.
@@ -130,10 +136,10 @@
     var el = $('status-params');
     if (!el) return;
     var custom = Object.keys(state.params).length > 0;
-    el.textContent = custom ? 'Paramètres : personnalisés' : 'Paramètres : par défaut';
+    el.textContent = custom ? tr('Paramètres : personnalisés') : tr('Paramètres : par défaut');
     el.title = custom
-      ? 'Réglages de l\'aperçu mémorisés dans ce navigateur (« JSON… » pour exporter un Typo.json)'
-      : 'Valeurs par défaut du site';
+      ? tr('Réglages de l\'aperçu mémorisés dans ce navigateur (« JSON… » pour exporter un Typo.json)')
+      : tr('Valeurs par défaut du site');
   }
 
   cm.on('change', function () {
@@ -186,7 +192,7 @@
       try {
         localStorage.setItem(key, cm.getValue());
       } catch (e) {
-        setStatus('Brouillon non sauvegardé : stockage du navigateur plein.');
+        setStatus(tr('Brouillon non sauvegardé : stockage du navigateur plein.'));
         return;
       }
       var index = readDraftIndex();
@@ -212,12 +218,12 @@
     if (draft == null) return false;
     if (lf(draft) === lf(diskText)) { clearDraft(name); return false; }
     var r = await showModal({
-      title: 'Brouillon local',
-      body: 'Une version non enregistrée de « ' + name +
-        ' » existe dans ce navigateur. La restaurer ?',
+      title: tr('Brouillon local'),
+      body: tr('Une version non enregistrée de « {name} » existe dans ce navigateur. La restaurer ?',
+        { name: name }),
       buttons: [
-        { label: 'Fichier disque', cls: '', value: 'disk' },
-        { label: 'Brouillon', cls: 'primary', value: 'draft' }
+        { label: tr('Fichier disque'), cls: '', value: 'disk' },
+        { label: tr('Brouillon'), cls: 'primary', value: 'draft' }
       ]
     });
     if (r === 'disk') clearDraft(name); // choix explicite : brouillon oublie
@@ -277,16 +283,14 @@
     box.className = 'hint empty-state';
     var p1 = document.createElement('p');
     var strong = document.createElement('strong');
-    strong.textContent = 'Aucune note pour l\'instant.';
+    strong.textContent = tr('Aucune note pour l\'instant.');
     p1.appendChild(strong);
     var p2 = document.createElement('p');
-    p2.innerHTML = '<b>Ouvrez</b> un fichier (Ouvrir…), ' +
-      '<b>cherchez</b> une partition dans GregoBase, ou <b>tapez</b> ' +
-      'du GABC après <code>%%</code> : le score s\'affiche ici.';
+    p2.innerHTML = tr('<b>Ouvrez</b> un fichier (Ouvrir…), <b>cherchez</b> une partition dans GregoBase, ou <b>tapez</b> du GABC après <code>%%</code> : le score s\'affiche ici.');
     var b = document.createElement('button');
     b.type = 'button';
     b.className = 'btn small';
-    b.textContent = 'Insérer un exemple';
+    b.textContent = tr('Insérer un exemple');
     b.addEventListener('click', function () {
       var doc = cm.getDoc();
       var end = doc.posFromIndex(doc.getValue().length);
@@ -510,14 +514,13 @@
     // parametre de Typo.json (decision D3 : ligatures desactivees par
     // defaut).
     var hClean = document.createElement('h5');
-    hClean.textContent = 'Nettoyage';
+    hClean.textContent = tr('Nettoyage');
     pane.appendChild(hClean);
     var rowLig = document.createElement('div');
     rowLig.className = 'param-row';
     var labLig = document.createElement('label');
-    labLig.textContent = 'Ligatures æ / œ';
-    labLig.title = 'Au nettoyage, remplacer ae par æ et oe par œ. Désactivé : ' +
-      'Raphael, Israel, poeta restent intacts.';
+    labLig.textContent = tr('Ligatures æ / œ');
+    labLig.title = tr('Au nettoyage, remplacer ae par æ et oe par œ. Désactivé : Raphael, Israel, poeta restent intacts.');
     labLig.htmlFor = 'opt-ligatures';
     var cbLig = document.createElement('input');
     cbLig.type = 'checkbox';
@@ -531,13 +534,13 @@
     pane.appendChild(rowLig);
     var noteLig = document.createElement('p');
     noteLig.className = 'param-note';
-    noteLig.textContent = 'Réglage du navigateur, pas enregistré dans Typo.json.';
+    noteLig.textContent = tr('Réglage du navigateur, pas enregistré dans Typo.json.');
     pane.appendChild(noteLig);
 
     P.PREVIEW_PARAMS.forEach(function (sec) {
       var title = sec[0], entries = sec[1];
       var h = document.createElement('h5');
-      h.textContent = title;
+      h.textContent = tr(title);
       pane.appendChild(h);
       entries.forEach(function (entry) {
         var key = entry[0], label = entry[1], kind = entry[2];
@@ -546,7 +549,7 @@
         var row = document.createElement('div');
         row.className = 'param-row';
         var lab = document.createElement('label');
-        lab.textContent = label;
+        lab.textContent = tr(label);
         lab.title = key;
         row.appendChild(lab);
 
@@ -612,7 +615,7 @@
               b.classList.add('swatch-none');
             }
             b.title = preset[0];
-            b.setAttribute('aria-label', label + ' : ' + preset[0]);
+            b.setAttribute('aria-label', tr('{label} : {color}', { label: tr(label), color: preset[0] }));
             b.dataset.name = preset[0];
             b.addEventListener('click', function () {
               w.value = preset[0];
@@ -742,7 +745,7 @@
         localStorage.removeItem(PARAMS_KEY);
       }
     } catch (e) {
-      setStatus('Réglages non mémorisés : stockage du navigateur indisponible.');
+      setStatus(tr('Réglages non mémorisés : stockage du navigateur indisponible.'));
     }
   }
 
@@ -771,11 +774,11 @@
       try {
         h = await showSaveFilePicker({
           suggestedName: 'Typo.json',
-          types: [{ description: 'Paramètres JSON',
+          types: [{ description: tr('Paramètres JSON'),
                     accept: { 'application/json': ['.json'] } }]
         });
       } catch (e) {
-        if (e.name !== 'AbortError') setStatus('Export impossible : ' + e.message, 'error');
+        if (e.name !== 'AbortError') setStatus(tr('Export impossible : {error}', { error: e.message }), 'error');
         return;
       }
       try {
@@ -783,10 +786,10 @@
         await w.write(text);
         await w.close();
       } catch (e) {
-        setStatus('Impossible d\'écrire ' + h.name + ' : ' + e.message, 'error');
+        setStatus(tr('Impossible d\'écrire {file} : {error}', { file: h.name, error: e.message }), 'error');
         return;
       }
-      setStatus('Paramètres exportés dans ' + h.name, 'ok');
+      setStatus(tr('Paramètres exportés dans {file}', { file: h.name }), 'ok');
       return;
     }
     var blob = new Blob([text], { type: 'application/json' });
@@ -799,7 +802,7 @@
       document.body.removeChild(a);
       URL.revokeObjectURL(a.href);
     }, 400);
-    setStatus('Typo.json téléchargé.', 'ok');
+    setStatus(tr('Typo.json téléchargé.'), 'ok');
   }
 
   /* ---------- Editeur JSON complet (port JsonParamsDialog) ------ */
@@ -827,7 +830,7 @@
       if (section !== currentSection) {
         currentSection = section;
         var h = document.createElement('h5');
-        h.textContent = section;
+        h.textContent = tr(section);
         h.style.cssText = 'margin:12px 0 4px;font-size:12px;color:var(--accent)';
         body.appendChild(h);
       }
@@ -889,21 +892,21 @@
     });
 
     showModal({
-      title: 'Paramètres de l\'aperçu (JSON)',
+      title: tr('Paramètres de l\'aperçu (JSON)'),
       bodyEl: body,
       buttons: [
-        { label: 'Annuler', cls: '', value: 'cancel' },
-        { label: 'Valeurs par défaut', cls: '', value: 'reset' },
-        { label: 'Importer un Typo.json…', cls: '', value: 'import' },
-        { label: 'Exporter Typo.json', cls: '', value: 'export' },
-        { label: 'Enregistrer', cls: 'primary', value: 'save' }
+        { label: tr('Annuler'), cls: '', value: 'cancel' },
+        { label: tr('Valeurs par défaut'), cls: '', value: 'reset' },
+        { label: tr('Importer un Typo.json…'), cls: '', value: 'import' },
+        { label: tr('Exporter Typo.json'), cls: '', value: 'export' },
+        { label: tr('Enregistrer'), cls: 'primary', value: 'save' }
       ]
     }).then(async function (btn) {
       if (!btn || btn === 'cancel') return;
       if (btn === 'import') { importJsonFromPicker(); return; }
       if (btn === 'reset') {
         commitParams({}, null);
-        setStatus('Paramètres remis aux valeurs par défaut.', 'ok');
+        setStatus(tr('Paramètres remis aux valeurs par défaut.'), 'ok');
         return;
       }
       var result = {};
@@ -925,7 +928,7 @@
       });
       commitParams(data, state.paramsComment);
       if (btn === 'export') await exportParamsJson();
-      else setStatus('Paramètres enregistrés dans ce navigateur.', 'ok');
+      else setStatus(tr('Paramètres enregistrés dans ce navigateur.'), 'ok');
     });
   }
 
@@ -939,11 +942,11 @@
     try {
       h = (await showOpenFilePicker({
         multiple: false,
-        types: [{ description: 'Paramètres JSON',
+        types: [{ description: tr('Paramètres JSON'),
                   accept: { 'application/json': ['.json'] } }]
       }))[0];
     } catch (e) {
-      if (e.name !== 'AbortError') setStatus('Import impossible : ' + e.message, 'error');
+      if (e.name !== 'AbortError') setStatus(tr('Import impossible : {error}', { error: e.message }), 'error');
       return;
     }
     await importParamsJson(await h.getFile());
@@ -1105,7 +1108,7 @@
   var GABCDialogs = {
     ask: function (question) {
       return showModal({
-        title: 'Nettoyage GABC',
+        title: tr('Nettoyage GABC'),
         body: question,
         input: 'text'
       });
@@ -1125,12 +1128,12 @@
 
   function confirmDiscard() {
     return showModal({
-      title: 'Modifications non enregistrées',
-      body: 'Le fichier actuel a été modifié. Enregistrer ?',
+      title: tr('Modifications non enregistrées'),
+      body: tr('Le fichier actuel a été modifié. Enregistrer ?'),
       buttons: [
-        { label: 'Annuler', cls: '', value: 'cancel' },
-        { label: 'Ignorer', cls: 'danger', value: 'discard' },
-        { label: 'Enregistrer', cls: 'primary', value: 'save' }
+        { label: tr('Annuler'), cls: '', value: 'cancel' },
+        { label: tr('Ignorer'), cls: 'danger', value: 'discard' },
+        { label: tr('Enregistrer'), cls: 'primary', value: 'save' }
       ]
     });
   }
@@ -1176,13 +1179,13 @@
       var h = document.createElement('button');
       h.type = 'button';
       h.className = 'pal-section-btn';
-      h.textContent = '▾ ' + title;
+      h.textContent = '▾ ' + tr(title);
       h.setAttribute('aria-expanded', 'true');
       var grid = document.createElement('div');
       grid.className = 'pal-grid';
       grid.id = 'pal-grid-' + si;
       grid.setAttribute('role', 'group');
-      grid.setAttribute('aria-label', title);
+      grid.setAttribute('aria-label', tr(title));
       h.setAttribute('aria-controls', grid.id);
 
       entries.forEach(function (entry, ei) {
@@ -1191,9 +1194,9 @@
         var btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'pal-btn';
-        btn.title = tip;
+        btn.title = tr(tip);
         // Le bouton n'a souvent qu'une icone : nom lisible + code.
-        btn.setAttribute('aria-label', tip + ' (' + iconText + ')');
+        btn.setAttribute('aria-label', tr(tip) + ' (' + iconText + ')');
         // Icone texte par defaut.
         var span = document.createElement('span');
         span.className = 'pal-text';
@@ -1227,7 +1230,7 @@
 
       h.addEventListener('click', function () {
         var closed = grid.classList.toggle('closed');
-        h.textContent = (closed ? '▸ ' : '▾ ') + title;
+        h.textContent = (closed ? '▸ ' : '▾ ') + tr(title);
         h.setAttribute('aria-expanded', String(!closed));
       });
       host.appendChild(h);
@@ -1356,7 +1359,7 @@
         if (pos > 0 && text[pos - 1] === ')') {
           pos--;
         } else {
-          setStatus('Espacement : placez le curseur entre deux notes, dans les parenthèses.', 'info');
+          setStatus(tr('Espacement : placez le curseur entre deux notes, dans les parenthèses.'), 'info');
           cm.focus();
           return;
         }
@@ -1428,7 +1431,7 @@
       var h = document.createElement('div');
       h.className = 'help-section';
       var h4 = document.createElement('h4');
-      h4.textContent = title;
+      h4.textContent = tr(title);
       h.appendChild(h4);
       var itemsDiv = document.createElement('div');
       itemsDiv.className = 'help-grid';
@@ -1450,7 +1453,7 @@
         var texts = document.createElement('div');
         var nameEl = document.createElement('div');
         nameEl.className = 'help-name';
-        nameEl.textContent = entry[2];
+        nameEl.textContent = tr(entry[2]);
         var codeEl = document.createElement('div');
         codeEl.className = 'help-code';
         codeEl.textContent = info.code;
@@ -1511,15 +1514,15 @@
     var content = cm.getValue();
     if (!content.includes('%%')) {
       showModal({
-        title: 'Nettoyage GABC',
-        body: 'Le contenu ne contient pas de séparateur \'%%\' ; ce n\'est pas un .gabc complet.',
+        title: tr('Nettoyage GABC'),
+        body: tr('Le contenu ne contient pas de séparateur \'%%\' ; ce n\'est pas un .gabc complet.'),
         buttons: [{ label: 'OK', cls: 'primary', value: 'ok' }]
       });
       return;
     }
     // Modele choisi dans « En-tête… », sinon automatique.
     var tplName = templateForClean();
-    setStatus('Nettoyage en cours…');
+    setStatus(tr('Nettoyage en cours…'));
     var notes = [];
     try {
       var result = await Cleaner.cleanGabc(content, GABCDialogs.ask,
@@ -1532,12 +1535,12 @@
           onNotes: function (n) { notes = n; }
         });
       if (result == null) {
-        setStatus('Nettoyage impossible.');
+        setStatus(tr('Nettoyage impossible.'));
         return;
       }
       if (cm.getValue() !== content) {
         // Texte modifie pendant les questions : ne pas l'ecraser.
-        setStatus('Nettoyage abandonné : le texte a changé pendant les questions.', 'error');
+        setStatus(tr('Nettoyage abandonné : le texte a changé pendant les questions.'), 'error');
         return;
       }
       state.suppressChange = true;
@@ -1547,13 +1550,13 @@
       refreshStatus();
       schedulePreview();
       saveDraft();
-      setStatus('GABC nettoyé.', 'ok');
+      setStatus(tr('GABC nettoyé.'), 'ok');
       showHeaderNotes(notes);
     } catch (e) {
       if (Cleaner.isCancel(e)) {
-        setStatus('Nettoyage annulé : texte inchangé.', 'info');
+        setStatus(tr('Nettoyage annulé : texte inchangé.'), 'info');
       } else {
-        setStatus('Nettoyage impossible : ' + e.message, 'error');
+        setStatus(tr('Nettoyage impossible : {error}', { error: e.message }), 'error');
       }
     }
   });
@@ -1572,12 +1575,12 @@
   // navigateur (localStorage, meme JSON que header-templates.json).
 
   var H = window.GABCHeader;
-  var AUTO_LABEL = 'Automatique (selon l\'office-part)';
-  var SEPARATOR_TEXT = '— ligne vide —';
-  var BEHAVIOR_LABELS = [['keep', 'Conserver'], ['ask', 'Demander'],
-                         ['force', 'Forcer'], ['compute', 'Calculer']];
-  var CHOICE_LABELS = [['', '—'], ['office', 'Offices'],
-                       ['ant', 'Types d\'antienne'], ['rep', 'Types de répons']];
+  var AUTO_LABEL = tr('Automatique (selon l\'office-part)');
+  var SEPARATOR_TEXT = tr('— ligne vide —');
+  var BEHAVIOR_LABELS = [['keep', tr('Conserver')], ['ask', tr('Demander')],
+                         ['force', tr('Forcer')], ['compute', tr('Calculer')]];
+  var CHOICE_LABELS = [['', '—'], ['office', tr('Offices')],
+                       ['ant', tr('Types d\'antienne')], ['rep', tr('Types de répons')]];
   // En-tete d'exemple de l'apercu : champs du modele Classique et
   // champs hors modele, pour montrer ce qui est conserve.
   var SAMPLE_HEADER = 'name: Puer natus est;\noffice-part: Introitus;\nmode: 7;\n' +
@@ -1592,8 +1595,8 @@
     var store = H.loadStore();
     if (store.loadError && !storeWarned) {
       storeWarned = true;
-      toast('Modèles d\'en-tête illisibles (' + store.loadError +
-            ') : modèle Classique utilisé.', 'error');
+      toast(tr('Modèles d\'en-tête illisibles ({error}) : modèle Classique utilisé.',
+            { error: store.loadError }), 'error');
     }
     return store;
   }
@@ -1613,6 +1616,12 @@
   // pas encore enregistre (comme au bureau).
   function headerFileName() {
     return state.fileName === 'nouveau.gabc' && !state.fileHandle ? '' : state.fileName;
+  }
+
+  // Nom affiche d'un modele : le modele Classique d'origine est traduit,
+  // les modeles de l'utilisateur gardent leur nom (valeur enregistree).
+  function tplLabel(n) {
+    return n === H.CLASSIC_NAME ? tr('Classique') : n;
   }
 
   function makeEl(tag, cls, text) {
@@ -1642,10 +1651,11 @@
   function askHeaderForm(questions, context, tplName) {
     var box = makeEl('div', 'hdr-form');
     var parts = [];
-    if (tplName) parts.push('Modèle « ' + tplName + ' »');
-    if (context && context.fichier) parts.push('fichier ' + context.fichier);
-    box.appendChild(makeEl('p', '', (parts.length ? parts.join(' — ') + ' : ' : '') +
-      'complétez les valeurs absentes de l\'en-tête.'));
+    if (tplName) parts.push(tr('Modèle « {name} »', { name: tplLabel(tplName) }));
+    if (context && context.fichier) parts.push(tr('fichier {file}', { file: context.fichier }));
+    box.appendChild(makeEl('p', '', parts.length
+      ? tr('{context} : complétez les valeurs absentes de l\'en-tête.', { context: parts.join(' — ') })
+      : tr('Complétez les valeurs absentes de l\'en-tête.')));
     var widgets = [];
     var okBtn = null;
     var update = function () {
@@ -1659,13 +1669,13 @@
       var id = 'hdrq-' + i;
       var label = makeEl('label');
       label.htmlFor = id;
-      var text = String(q.label || '').replace(/\s*:\s*$/, '');
+      var text = tr(String(q.label || '')).replace(/\s*:\s*$/, '');
       label.appendChild(makeEl('span', '', text && text !== q.key ? text : q.key));
       if (text && text !== q.key) label.appendChild(makeEl('code', 'hdr-key', q.key));
       var w;
       if (q.choices.length) {
         w = document.createElement('select');
-        w.appendChild(new Option('— choisir —', ''));
+        w.appendChild(new Option(tr('— choisir —'), ''));
         q.choices.forEach(function (c) { w.appendChild(new Option(c, c)); });
         w.addEventListener('change', update);
       } else {
@@ -1683,12 +1693,12 @@
       box.appendChild(row);
       widgets.push({ q: q, el: w });
     });
-    box.appendChild(makeEl('p', 'modal-note', 'Les champs texte peuvent rester vides.'));
+    box.appendChild(makeEl('p', 'modal-note', tr('Les champs texte peuvent rester vides.')));
     return showModal({
-      title: 'En-tête : valeurs manquantes',
+      title: tr('En-tête : valeurs manquantes'),
       bodyEl: box,
       buttons: [
-        { label: 'Annuler', cls: '', value: null },
+        { label: tr('Annuler'), cls: '', value: null },
         { label: 'OK', cls: 'primary', value: 'ok' }
       ],
       onOpen: function (btns) { okBtn = btns[1]; update(); },
@@ -1703,7 +1713,7 @@
 
   function showHeaderNotes(notes) {
     if (!notes || !notes.length) return;
-    showModal({ title: 'En-tête', body: notes.join('\n') });
+    showModal({ title: tr('En-tête'), body: notes.join('\n') });
   }
 
   /* ---------- Modele pour le nettoyage ---------- */
@@ -1728,7 +1738,7 @@
     var store = headerStore();
     if (state.headerTemplate && !store.get(state.headerTemplate)) state.headerTemplate = '';
     fillSelect($('hdr-template'), [['', AUTO_LABEL]].concat(store.names().map(function (n) {
-      return [n, n + (n === store.default ? ' ★' : '')];
+      return [n, tplLabel(n) + (n === store.default ? ' ★' : '')];
     })), state.headerTemplate);
   }
 
@@ -1753,8 +1763,7 @@
     hdrFields.innerHTML = '';
     if (!parts) {
       hdrHeader = null;
-      setHdrMessage('Pas de séparateur « %% » : l\'en-tête ne peut pas être lu. ' +
-                    'Corrigez le texte pour retrouver les champs.');
+      setHdrMessage(tr('Pas de séparateur « %% » : l\'en-tête ne peut pas être lu. Corrigez le texte pour retrouver les champs.'));
       return;
     }
     setHdrMessage('');
@@ -1775,7 +1784,7 @@
       if (e.value.indexOf('\n') >= 0) {
         input.value = e.value.replace(/\n/g, ' ⏎ ');
         input.readOnly = true;
-        input.title = 'Valeur sur plusieurs lignes : modifiez-la dans le texte';
+        input.title = tr('Valeur sur plusieurs lignes : modifiez-la dans le texte');
       } else {
         input.value = e.value;
         input.addEventListener('change', function () { onHeaderEdited(i, e.key, input); });
@@ -1785,7 +1794,7 @@
       }
       var rm = makeEl('button', 'icon-btn hdr-remove', '✕');
       rm.type = 'button';
-      rm.title = 'Retirer le champ « ' + e.key + ' »';
+      rm.title = tr('Retirer le champ « {key} »', { key: e.key });
       rm.setAttribute('aria-label', rm.title);
       rm.addEventListener('click', function () { removeHeaderField(i, e.key); });
       row.appendChild(label);
@@ -1795,7 +1804,7 @@
     });
     if (!count) {
       hdrFields.appendChild(makeEl('p', 'modal-note',
-        'Aucun champ. Ajoutez-en un ci-dessous ou appliquez un modèle.'));
+        tr('Aucun champ. Ajoutez-en un ci-dessous ou appliquez un modèle.')));
     }
   }
 
@@ -1813,7 +1822,7 @@
     if (!h) { refreshHeaderPanel(); return; }
     var value = input.value;
     if (value.indexOf(';') >= 0) {
-      setStatus('Le caractère « ; » termine une valeur GABC : il ne peut pas figurer dans un champ.', 'error');
+      setStatus(tr('Le caractère « ; » termine une valeur GABC : il ne peut pas figurer dans un champ.'), 'error');
       input.value = h.entries[index].value;
       return;
     }
@@ -1832,7 +1841,7 @@
     var key = keyInput.value.trim();
     if (!key || !hdrHeader) return;
     if (!H.KEY_OK.test(key)) {
-      setStatus('Clé invalide : « ' + key + ' » (lettres, chiffres, - et _).', 'error');
+      setStatus(tr('Clé invalide : « {key} » (lettres, chiffres, - et _).', { key: key }), 'error');
       return;
     }
     var parts = H.splitGabc(cm.getValue());
@@ -1840,7 +1849,7 @@
     var h = H.parseHeader(parts[0]);
     var limit = H.MAX_OCCURRENCES[key];
     if (limit !== undefined && h.values(key).length >= limit) {
-      setStatus('Au plus ' + limit + ' champs « ' + key + ' ».', 'error');
+      setStatus(tr('Au plus {limit} champs « {key} ».', { limit: limit, key: key }), 'error');
       return;
     }
     replaceHeaderText(H.withField(h, key, '').text());
@@ -1861,7 +1870,7 @@
     var content = cm.getValue();
     var parts = H.splitGabc(content);
     if (!parts) {
-      setStatus('Le contenu ne contient pas de séparateur « %% ».', 'error');
+      setStatus(tr('Le contenu ne contient pas de séparateur « %% ».'), 'error');
       return;
     }
     var header = H.parseHeader(parts[0]);
@@ -1878,17 +1887,17 @@
         return askHeaderForm(qs, ctx, tpl.name);
       }, H.defaultContext(headerFileName()));
     } catch (e) {
-      if (H.isCancel(e)) setStatus('En-tête inchangé.', 'info');
-      else setStatus('Modèle impossible à appliquer : ' + e.message, 'error');
+      if (H.isCancel(e)) setStatus(tr('En-tête inchangé.'), 'info');
+      else setStatus(tr('Modèle impossible à appliquer : {error}', { error: e.message }), 'error');
       return;
     }
     if (cm.getValue() !== content) {
-      setStatus('Modèle non appliqué : le texte a changé pendant les questions.', 'error');
+      setStatus(tr('Modèle non appliqué : le texte a changé pendant les questions.'), 'error');
       return;
     }
     replaceHeaderText(result.text);
     if (hdrModal.open) refreshHeaderPanel();
-    setStatus('En-tête : modèle « ' + tpl.name + ' » appliqué.', 'ok');
+    setStatus(tr('En-tête : modèle « {name} » appliqué.', { name: tplLabel(tpl.name) }), 'ok');
     showHeaderNotes(result.notes);
   }
 
@@ -1939,7 +1948,7 @@
     var name = select || (tplCurrent && tplCurrent.name) || tplWork.default;
     if (names.indexOf(name) < 0) name = names[0];
     fillSelect($('tpl-select'), names.map(function (n) {
-      return [n, n + (n === tplWork.default ? ' ★' : '')];
+      return [n, tplLabel(n) + (n === tplWork.default ? ' ★' : '')];
     }), name);
     tplCurrent = tplWork.get(name);
     renderTplFields();
@@ -1955,7 +1964,7 @@
 
   function rowButtons(row, i) {
     var box = makeEl('span', 'tpl-move');
-    [['↑', 'Monter', -1], ['↓', 'Descendre', 1]].forEach(function (b) {
+    [['↑', tr('Monter'), -1], ['↓', tr('Descendre'), 1]].forEach(function (b) {
       var btn = makeEl('button', 'icon-btn', b[0]);
       btn.type = 'button';
       btn.title = b[1];
@@ -1967,8 +1976,8 @@
     });
     var rm = makeEl('button', 'icon-btn', '✕');
     rm.type = 'button';
-    rm.title = 'Retirer';
-    rm.setAttribute('aria-label', 'Retirer cette ligne');
+    rm.title = tr('Retirer');
+    rm.setAttribute('aria-label', tr('Retirer cette ligne'));
     rm.addEventListener('click', function () {
       tplCurrent.layout.splice(i, 1);
       renderTplFields(Math.min(i, tplCurrent.layout.length - 1));
@@ -1985,7 +1994,7 @@
     host.innerHTML = '';
     var tpl = tplCurrent;
     var head = makeEl('div', 'tpl-field tpl-head');
-    ['Clé', 'Valeur par défaut', 'Comportement', 'Espace', 'Choix', ''].forEach(function (t) {
+    [tr('Clé'), tr('Valeur par défaut'), tr('Comportement'), tr('Espace'), tr('Choix'), ''].forEach(function (t) {
       head.appendChild(makeEl('span', '', t));
     });
     host.appendChild(head);
@@ -2004,8 +2013,8 @@
       key.value = fl.key;
       key.setAttribute('list', 'hdr-keys');
       key.spellcheck = false;
-      key.setAttribute('aria-label', 'Clé, ligne ' + n);
-      key.placeholder = 'Clé';
+      key.setAttribute('aria-label', tr('Clé, ligne {n}', { n: n }));
+      key.placeholder = tr('Clé');
       key.addEventListener('input', function () {
         fl.key = key.value.trim();
         tpl.order = (tpl.order || []).filter(function (k) {
@@ -2017,26 +2026,26 @@
       dflt.type = 'text';
       dflt.value = fl.default;
       dflt.spellcheck = false;
-      dflt.setAttribute('aria-label', 'Valeur par défaut, ligne ' + n);
-      dflt.placeholder = 'Valeur par défaut';
+      dflt.setAttribute('aria-label', tr('Valeur par défaut, ligne {n}', { n: n }));
+      dflt.placeholder = tr('Valeur par défaut');
       dflt.addEventListener('input', function () { fl.default = dflt.value; tplChanged(); });
       var beh = document.createElement('select');
       fillSelect(beh, BEHAVIOR_LABELS, fl.behavior);
-      beh.setAttribute('aria-label', 'Comportement, ligne ' + n);
+      beh.setAttribute('aria-label', tr('Comportement, ligne {n}', { n: n }));
       beh.addEventListener('change', function () { fl.behavior = beh.value; tplChanged(); });
       var spaceLbl = makeEl('label', 'tpl-space');
       var space = document.createElement('input');
       space.type = 'checkbox';
       space.checked = fl.space !== false;
-      space.title = 'Espace après « : » (« name: x; » ou « mode:8; »)';
-      space.setAttribute('aria-label', 'Espace après les deux-points, ligne ' + n);
+      space.title = tr('Espace après « : » (« name: x; » ou « mode:8; »)');
+      space.setAttribute('aria-label', tr('Espace après les deux-points, ligne {n}', { n: n }));
       space.addEventListener('change', function () { fl.space = space.checked; tplChanged(); });
       spaceLbl.appendChild(space);
-      spaceLbl.appendChild(makeEl('span', 'tpl-space-text', 'espace'));
+      spaceLbl.appendChild(makeEl('span', 'tpl-space-text', tr('espace')));
       var ch = document.createElement('select');
       fillSelect(ch, CHOICE_LABELS, fl.choices || '');
-      ch.title = 'Pour « Demander » : liste proposée au lieu d\'une saisie libre';
-      ch.setAttribute('aria-label', 'Choix proposés, ligne ' + n);
+      ch.title = tr('Pour « Demander » : liste proposée au lieu d\'une saisie libre');
+      ch.setAttribute('aria-label', tr('Choix proposés, ligne {n}', { n: n }));
       ch.addEventListener('change', function () { fl.choices = ch.value; tplChanged(); });
       [key, dflt, beh, spaceLbl, ch].forEach(function (w) { row.appendChild(w); });
       rowButtons(row, i);
@@ -2083,7 +2092,7 @@
       label.htmlFor = id;
       var sel = document.createElement('select');
       sel.id = id;
-      fillSelect(sel, [['', '(modèle par défaut)']].concat(names.map(function (n) { return [n, n]; })),
+      fillSelect(sel, [['', tr('(modèle par défaut)')]].concat(names.map(function (n) { return [n, tplLabel(n)]; })),
                  tplWork.officeMap[office] || '');
       sel.addEventListener('change', function () {
         if (sel.value) tplWork.officeMap[office] = sel.value;
@@ -2096,11 +2105,11 @@
   }
 
   async function askTplName(title, initial) {
-    var name = await showModal({ title: title, body: 'Nom du modèle :', input: 'text', initial: initial || '' });
+    var name = await showModal({ title: title, body: tr('Nom du modèle :'), input: 'text', initial: initial || '' });
     name = (name || '').trim();
     if (!name) return null;
     if (tplNames().indexOf(name) >= 0) {
-      await showModal({ title: title, body: '« ' + name + ' » existe déjà.' });
+      await showModal({ title: title, body: tr('« {name} » existe déjà.', { name: name }) });
       return null;
     }
     return name;
@@ -2133,8 +2142,8 @@
     var warn = $('tpl-warn');
     warn.hidden = !store.loadError;
     warn.textContent = store.loadError
-      ? 'Les modèles enregistrés sont illisibles (' + store.loadError + ') : le modèle ' +
-        'Classique est affiché. « Enregistrer » les remplacera, après confirmation.'
+      ? tr('Les modèles enregistrés sont illisibles ({error}) : le modèle Classique est affiché. « Enregistrer » les remplacera, après confirmation.',
+        { error: store.loadError })
       : '';
     fillTplSelect(tplWork.default);
     fillTplMap();
@@ -2144,11 +2153,11 @@
   async function closeTemplatesDialog() {
     if (tplDirty) {
       var r = await showModal({
-        title: 'Modèles d\'en-tête',
-        body: 'Abandonner les modifications des modèles ?',
+        title: tr('Modèles d\'en-tête'),
+        body: tr('Abandonner les modifications des modèles ?'),
         buttons: [
-          { label: 'Continuer à modifier', cls: '', value: 'stay' },
-          { label: 'Abandonner', cls: 'danger', value: 'discard' }
+          { label: tr('Continuer à modifier'), cls: '', value: 'stay' },
+          { label: tr('Abandonner'), cls: 'danger', value: 'discard' }
         ]
       });
       if (r !== 'discard') return;
@@ -2162,12 +2171,12 @@
     var overwrite = false;
     if (stored.loadError) {
       var r = await showModal({
-        title: 'Modèles d\'en-tête',
-        body: 'Les modèles enregistrés dans ce navigateur sont illisibles (' +
-          stored.loadError + '). Les remplacer ? L\'ancienne valeur est gardée en copie.',
+        title: tr('Modèles d\'en-tête'),
+        body: tr('Les modèles enregistrés dans ce navigateur sont illisibles ({error}). Les remplacer ? L\'ancienne valeur est gardée en copie.',
+          { error: stored.loadError }),
         buttons: [
-          { label: 'Annuler', cls: '', value: 'cancel' },
-          { label: 'Remplacer', cls: 'danger', value: 'ok' }
+          { label: tr('Annuler'), cls: '', value: 'cancel' },
+          { label: tr('Remplacer'), cls: 'danger', value: 'ok' }
         ]
       });
       if (r !== 'ok') return;
@@ -2177,14 +2186,14 @@
       H.saveStore(tplWork, null, { overwriteUnreadable: overwrite });
     } catch (e) {
       $('tpl-error').textContent = e.message;
-      setStatus('Modèles non enregistrés : ' + e.message, 'error');
+      setStatus(tr('Modèles non enregistrés : {error}', { error: e.message }), 'error');
       return;
     }
     storeWarned = false;
     tplDirty = false;
     closeDialog(tplModal);
     if (hdrModal.open) fillTemplateSelect();
-    setStatus('Modèles d\'en-tête enregistrés.', 'ok');
+    setStatus(tr('Modèles d\'en-tête enregistrés.'), 'ok');
   }
 
   $('tpl-select').addEventListener('change', function () {
@@ -2206,7 +2215,7 @@
     tplChanged();
   });
   $('tpl-new').addEventListener('click', async function () {
-    var name = await askTplName('Nouveau modèle');
+    var name = await askTplName(tr('Nouveau modèle'));
     if (!name) return;
     tplWork.templates.push({ name: name, layout: [H.field('name', 'keep')], order: [],
                              unknown: 'keep', comments: 'keep' });
@@ -2215,7 +2224,7 @@
     tplChanged();
   });
   $('tpl-dup').addEventListener('click', async function () {
-    var name = await askTplName('Dupliquer', tplCurrent.name + ' (copie)');
+    var name = await askTplName(tr('Dupliquer'), tr('{name} (copie)', { name: tplLabel(tplCurrent.name) }));
     if (!name) return;
     var copy = H.cloneTemplate(tplCurrent);
     copy.name = name;
@@ -2226,7 +2235,7 @@
   });
   $('tpl-rename').addEventListener('click', async function () {
     var old = tplCurrent.name;
-    var name = await askTplName('Renommer', old);
+    var name = await askTplName(tr('Renommer'), old);
     if (!name) return;
     tplCurrent.name = name;
     if (tplWork.default === old) tplWork.default = name;
@@ -2239,15 +2248,15 @@
   });
   $('tpl-delete').addEventListener('click', async function () {
     if (tplWork.templates.length === 1) {
-      showModal({ title: 'Supprimer', body: 'Il faut garder au moins un modèle.' });
+      showModal({ title: tr('Supprimer'), body: tr('Il faut garder au moins un modèle.') });
       return;
     }
     var name = tplCurrent.name;
     var r = await showModal({
-      title: 'Supprimer',
-      body: 'Supprimer le modèle « ' + name + ' » ?',
-      buttons: [{ label: 'Annuler', cls: '', value: 'no' },
-                { label: 'Supprimer', cls: 'danger', value: 'yes' }]
+      title: tr('Supprimer'),
+      body: tr('Supprimer le modèle « {name} » ?', { name: tplLabel(name) }),
+      buttons: [{ label: tr('Annuler'), cls: '', value: 'no' },
+                { label: tr('Supprimer'), cls: 'danger', value: 'yes' }]
     });
     if (r !== 'yes') return;
     tplWork.templates = tplWork.templates.filter(function (t) { return t.name !== name; });
@@ -2270,10 +2279,10 @@
     var existing = tplWork.get(H.CLASSIC_NAME);
     if (existing) {
       var r = await showModal({
-        title: 'Rétablir Classique',
-        body: 'Remplacer le modèle « Classique » par celui d\'origine ?',
-        buttons: [{ label: 'Annuler', cls: '', value: 'no' },
-                  { label: 'Remplacer', cls: 'primary', value: 'yes' }]
+        title: tr('Rétablir Classique'),
+        body: tr('Remplacer le modèle « Classique » par celui d\'origine ?'),
+        buttons: [{ label: tr('Annuler'), cls: '', value: 'no' },
+                  { label: tr('Remplacer'), cls: 'primary', value: 'yes' }]
       });
       if (r !== 'yes') return;
       tplWork.templates[tplWork.templates.indexOf(existing)] = classic;
@@ -2295,7 +2304,7 @@
     var one = new H.Store([H.cloneTemplate(tplCurrent)], tplCurrent.name, {});
     var safe = tplCurrent.name.replace(/[\\/:*?"<>|]+/g, '_');
     downloadJson(JSON.stringify(one.toJson(), null, 2) + '\n', safe + '.json');
-    setStatus('Modèle « ' + tplCurrent.name + ' » exporté.', 'ok');
+    setStatus(tr('Modèle « {name} » exporté.', { name: tplLabel(tplCurrent.name) }), 'ok');
   });
   $('tpl-import').addEventListener('click', function () {
     var input = $('tpl-file');
@@ -2307,7 +2316,7 @@
       try {
         incoming = H.storeFromJson(JSON.parse(await file.text()));
       } catch (e) {
-        showModal({ title: 'Importer', body: 'Import impossible : ' + e.message });
+        showModal({ title: tr('Importer'), body: tr('Import impossible : {error}', { error: e.message }) });
         return;
       }
       var added = incoming.templates.map(function (t) {
@@ -2318,7 +2327,7 @@
       fillTplSelect(added[0]);
       fillTplMap();
       tplChanged();
-      setStatus('Modèles ajoutés : ' + added.join(', ') + ' (pas encore enregistrés).', 'ok');
+      setStatus(tr('Modèles ajoutés : {names} (pas encore enregistrés).', { names: added.join(', ') }), 'ok');
     };
     input.click();
   });
@@ -2356,7 +2365,7 @@
     // Meme regle que l'ouverture : un brouillon « nouveau.gabc »
     // plus recent que le gabarit est propose.
     await proposeDraft('nouveau.gabc', text);
-    setStatus('Nouveau fichier .gabc');
+    setStatus(tr('Nouveau fichier .gabc'));
   }
 
   // Lit le fichier sans alterer son format (textfile.js) : le BOM, les
@@ -2367,9 +2376,10 @@
     state.fileFormat = read.format;
     applyContent(read.text, file.name);
     await proposeDraft(file.name, read.text);
-    setStatus('Ouvert : ' + file.name + (read.format.converted
-      ? ' — lu en Windows-1252 (pas en UTF-8) : il sera enregistré en UTF-8.'
-      : ''));
+    setStatus(read.format.converted
+      ? tr('Ouvert : {file} — lu en Windows-1252 (pas en UTF-8) : il sera enregistré en UTF-8.',
+           { file: file.name })
+      : tr('Ouvert : {file}', { file: file.name }));
   }
 
   async function openFileHandle(handle) {
@@ -2391,14 +2401,14 @@
     try {
       var data = JSON.parse(await file.text());
       if (!data || typeof data !== 'object' || Array.isArray(data)) {
-        throw new Error('objet JSON attendu');
+        throw new Error(tr('objet JSON attendu'));
       }
       var flat = P.flattenParams(data);
       delete flat._comment;
       commitParams(flat, typeof data._comment === 'string' ? data._comment : null);
-      setStatus('Paramètres importés depuis ' + file.name, 'ok');
+      setStatus(tr('Paramètres importés depuis {file}', { file: file.name }), 'ok');
     } catch (e) {
-      setStatus('JSON invalide : ' + e.message, 'error');
+      setStatus(tr('JSON invalide : {error}', { error: e.message }), 'error');
     }
   }
 
@@ -2406,13 +2416,12 @@
   // il remplacerait les parametres de l'apercu sans que le texte change.
   async function confirmJsonImport(file, handle) {
     var r = await showModal({
-      title: 'Fichier de paramètres',
-      body: '« ' + file.name + ' » est un fichier JSON, pas une partition.\n\n' +
-        'L\'utiliser comme paramètres de l\'aperçu (Typo.json) ? ' +
-        'Le texte de la partition ne change pas.',
+      title: tr('Fichier de paramètres'),
+      body: tr('« {file} » est un fichier JSON, pas une partition.\n\nL\'utiliser comme paramètres de l\'aperçu (Typo.json) ? Le texte de la partition ne change pas.',
+        { file: file.name }),
       buttons: [
-        { label: 'Annuler', cls: '', value: 'cancel' },
-        { label: 'Importer les paramètres', cls: 'primary', value: 'import' }
+        { label: tr('Annuler'), cls: '', value: 'cancel' },
+        { label: tr('Importer les paramètres'), cls: 'primary', value: 'import' }
       ]
     });
     if (r === 'import') await importParamsJson(file);
@@ -2453,7 +2462,7 @@
       // un filtre risquerait de les masquer dans le selecteur.
       h = (await showOpenFilePicker({ multiple: false }))[0];
     } catch (e) {
-      if (e.name !== 'AbortError') setStatus('Ouverture impossible : ' + e.message, 'error');
+      if (e.name !== 'AbortError') setStatus(tr('Ouverture impossible : {error}', { error: e.message }), 'error');
       return;
     }
     if (isJsonName(h.name)) await confirmJsonImport(await h.getFile(), h);
@@ -2490,7 +2499,7 @@
     if (!gbHits.length) {
       var empty = document.createElement('div');
       empty.className = 'gb-empty';
-      empty.textContent = 'Aucun résultat.';
+      empty.textContent = tr('Aucun résultat.');
       gbList.appendChild(empty);
     } else {
       gbHits.forEach(function (h, i) {
@@ -2509,8 +2518,8 @@
         var parts = [];
         if (h.version) parts.push(h.version);
         if (h.usage) parts.push(h.usage);
-        if (h.mode) parts.push('mode ' + h.mode);
-        parts.push('n° ' + h.id);
+        if (h.mode) parts.push(tr('mode {mode}', { mode: h.mode }));
+        parts.push(tr('n° {id}', { id: h.id }));
         meta.textContent = parts.join(' · ');
         b.appendChild(inc);
         b.appendChild(meta);
@@ -2539,13 +2548,13 @@
     var q = gbInput.value.trim();
     var seq = ++gbSeq;
     if (!q) { gbHide(); return; }
-    gbRenderNote('Recherche dans GregoBase…');
+    gbRenderNote(tr('Recherche dans GregoBase…'));
     GB.search(q, 50).then(function (hits) {
       if (seq !== gbSeq) return;
       gbRenderList(hits);
     }).catch(function (e) {
       if (seq !== gbSeq) return;
-      gbRenderNote('GregoBase : ' + e.message, 'gb-empty');
+      gbRenderNote(tr('GregoBase : {error}', { error: e.message }), 'gb-empty');
     });
   }
 
@@ -2574,7 +2583,7 @@
   // en-tete, on n'insere que les neumes, sinon le fichier aurait deux
   // en-tetes et deux %%. Ctrl+Z annule l'insertion.
   async function gbInsertAtCursor(hit) {
-    setStatus('GregoBase : téléchargement de la partition…');
+    setStatus(tr('GregoBase : téléchargement de la partition…'));
     try {
       var text = (await GB.loadGabc(hit.id)).replace(/\r\n?/g, '\n');
       if (/^%%[ \t]*$/m.test(cm.getValue())) text = gabcBody(text);
@@ -2584,7 +2593,7 @@
       cm.replaceRange(text, cur);
       if (mqMobile.matches && layout.view !== 'code') { layout.view = 'code'; applyLayout(); }
       cm.focus();
-      setStatus('Inséré au curseur : ' + (hit.incipit || 'n° ' + hit.id), 'ok');
+      setStatus(tr('Inséré au curseur : {title}', { title: hit.incipit || tr('n° {id}', { id: hit.id }) }), 'ok');
     } catch (e) {
       setStatus('GregoBase : ' + e.message, 'error');
     }
@@ -2599,7 +2608,7 @@
       return;
     }
     if (!(await guardDirty())) return;
-    setStatus('GregoBase : téléchargement de la partition…');
+    setStatus(tr('GregoBase : téléchargement de la partition…'));
     try {
       // ~8 400 chants GregoBase sont en CRLF : l'editeur travaille en LF.
       var text = (await GB.loadGabc(hit.id)).replace(/\r\n?/g, '\n');
@@ -2608,7 +2617,7 @@
       state.fileFormat = null;
       applyContent(text, name);
       await proposeDraft(name, text);
-      setStatus('Ouvert : ' + name +
+      setStatus(tr('Ouvert : {file}', { file: name }) +
         (hit.incipit ? ' — ' + hit.incipit : ''));
     } catch (e) {
       setStatus('GregoBase : ' + e.message, 'error');
@@ -2664,7 +2673,7 @@
           picked = await showSaveFilePicker({ suggestedName: name });
         } catch (e) {
           if (e.name === 'AbortError') {
-            setStatus('Enregistrement annulé.');
+            setStatus(tr('Enregistrement annulé.'));
             return false;
           }
           throw e;
@@ -2699,11 +2708,11 @@
       }
       refreshStatus();
       setStatus(downloaded
-        ? 'Téléchargé : ' + name + ' (dossier des téléchargements)'
-        : 'Enregistré : ' + name, 'ok');
+        ? tr('Téléchargé : {file} (dossier des téléchargements)', { file: name })
+        : tr('Enregistré : {file}', { file: name }), 'ok');
       return true;
     } catch (e) {
-      setStatus('Enregistrement impossible : ' + e.message, 'error');
+      setStatus(tr('Enregistrement impossible : {error}', { error: e.message }), 'error');
       return false;
     }
   }
@@ -2728,7 +2737,7 @@
   Object.keys(Prev.PAGE_FORMATS).forEach(function (k) {
     var opt = document.createElement('option');
     opt.value = k;
-    opt.textContent = Prev.PAGE_FORMATS[k].label;
+    opt.textContent = tr(Prev.PAGE_FORMATS[k].label);
     exportFormat.appendChild(opt);
   });
   exportFormat.value = 'auto';
@@ -2757,18 +2766,20 @@
     var label = kind === 'jpg' ? 'JPEG' : kind.toUpperCase();
     exportBusy = true;
     ['btn-exp-svg', 'btn-exp-png', 'btn-exp-jpg'].forEach(function (id) { $(id).disabled = true; });
-    setStatus('Export ' + label + ' en cours…');
+    setStatus(tr('Export {kind} en cours…', { kind: label }));
     Prev.exportScore(kind, fmt, src, effectiveParams(), {
       stem: exportStem(src),
       liveWidth: previewOpen ? chantHost.clientWidth : 0,
       scale: 2,
       quality: 0.92
     }).then(function (r) {
-      setStatus('Export ' + label + ' (' + Prev.PAGE_FORMATS[fmt].label + ')' +
-                (r.pages > 1 ? ' : ' + r.pages + ' pages' : '') + ' terminé' +
-                (r.reduced ? ', image réduite (taille maximale du navigateur)' : '') + '.', 'ok');
+      var v = { kind: label, format: tr(Prev.PAGE_FORMATS[fmt].label), pages: r.pages };
+      var done = r.pages > 1
+        ? tr('Export {kind} ({format}) : {pages} pages terminé', v)
+        : tr('Export {kind} ({format}) terminé', v);
+      setStatus(done + (r.reduced ? tr(', image réduite (taille maximale du navigateur)') : '') + '.', 'ok');
     }).catch(function (e) {
-      setStatus('Export impossible : ' + e.message, 'error');
+      setStatus(tr('Export impossible : {error}', { error: e.message }), 'error');
     }).then(function () {
       exportBusy = false;
       ['btn-exp-svg', 'btn-exp-png', 'btn-exp-jpg'].forEach(function (id) { $(id).disabled = false; });

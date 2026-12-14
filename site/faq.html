@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="assets/js/i18n.js?v=1"></script>
 <title>FAQ — gabc-tools</title>
 <meta name="description" content="Questions fréquentes sur l'éditeur en ligne gabc-tools : fichiers locaux, exports, polices, paramètres, version bureau.">
 <link rel="icon" type="image/svg+xml" href="assets/img/logo.svg">
@@ -17,7 +18,7 @@
 <meta property="og:image" content="https://eclouf.github.io/GABC-Tools-Web/assets/img/editeur.png">
 <meta property="og:locale" content="fr_FR">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="assets/css/style.css?v=25">
+<link rel="stylesheet" href="assets/css/style.css?v=26">
 <style>
   .faq-list { max-width: 780px; margin: 0 auto; }
   .faq-item {
@@ -71,7 +72,7 @@
 
       <details class="faq-item">
         <summary>Mes fichiers sont-ils envoyés sur un serveur ?</summary>
-        <div class="faq-body">
+        <div class="faq-body" data-i18n="faq.server.answer">
           <strong>Non.</strong> L'éditeur est 100 % statique : le code GABC reste
           dans votre navigateur. L'enregistrement se fait par écriture directe
           dans le fichier d'origine (File System Access API, Chrome/Edge) ou par
@@ -81,7 +82,7 @@
 
       <details class="faq-item">
         <summary>Puis-je compiler la partition en PDF depuis le site ?</summary>
-        <div class="faq-body">
+        <div class="faq-body" data-i18n="faq.pdf.answer">
           Non — la compilation LaTeX (LuaLaTeX + GregorioTeX) ne peut pas tourner
           dans un navigateur. En ligne, vous disposez de l'aperçu SVG en direct
           et des exports <strong>SVG / PNG / JPEG</strong> (formats A4, Letter,
@@ -93,7 +94,7 @@
 
       <details class="faq-item">
         <summary>Quelle est la différence entre la version web et la version bureau ?</summary>
-        <div class="faq-body">
+        <div class="faq-body" data-i18n="faq.webdesktop.answer">
           <strong>Web :</strong> édition, palette de symboles, aperçu SVG en direct,
           paramètres, nettoyage GABC, exports d'images — sans installation.
           <strong>Bureau :</strong> tout cela <em>plus</em> la compilation PDF
@@ -105,7 +106,7 @@
 
       <details class="faq-item">
         <summary>Comment utiliser les polices de mon ordinateur ?</summary>
-        <div class="faq-body">
+        <div class="faq-body" data-i18n="faq.fonts.answer">
           Dans le panneau <strong>Paramètres</strong>, chaque police propose une
           liste déroulante alimentée par les polices détectées sur votre système
           (~200 polices courantes + détection avancée quand le navigateur le
@@ -117,7 +118,7 @@
 
       <details class="faq-item">
         <summary>Où sont gérés les paramètres Typo.json ?</summary>
-        <div class="faq-body">
+        <div class="faq-body" data-i18n="faq.typo.answer">
           Les réglages de l'aperçu sont mémorisés dans votre navigateur :
           aucun fichier n'est lu ni écrit à côté des partitions. Le bouton
           <strong>JSON…</strong> permet d'éditer tous les paramètres
@@ -131,7 +132,7 @@
 
       <details class="faq-item">
         <summary>Comment insérer un neume complexe (plusieurs notes) ?</summary>
-        <div class="faq-body">
+        <div class="faq-body" data-i18n="faq.neume.answer">
           Tapez les lettres de notes <code>a</code>–<code>m</code> dans le champ
           <strong>« Notes du neume »</strong> de la palette (ou laissez-le se
           remplir depuis le curseur), puis cliquez le neume souhaité : les
@@ -143,7 +144,7 @@
 
       <details class="faq-item">
         <summary>Pourquoi l'aperçu ne ressemble-t-il pas exactement au PDF final ?</summary>
-        <div class="faq-body">
+        <div class="faq-body" data-i18n="faq.preview.answer">
           L'aperçu utilise <strong>TexSurge</strong>, un moteur de rendu SVG
           proche mais pas identique à GregorioTeX : polices système (et non
           les polices TeX Change/Clavis), métriques de glyphes légèrement
@@ -154,7 +155,7 @@
 
       <details class="faq-item">
         <summary>L'éditeur est-il stable ?</summary>
-        <div class="faq-body">
+        <div class="faq-body" data-i18n="faq.stable.answer">
           La version en ligne est en <strong>bêta</strong> : les fonctions
           principales (édition, aperçu, exports, nettoyage) sont testées, mais
           des bugs peuvent subsister — notamment sur les très longs documents
@@ -165,7 +166,7 @@
 
       <details class="faq-item">
         <summary>Où trouver la documentation des symboles GABC ?</summary>
-        <div class="faq-body">
+        <div class="faq-body" data-i18n="faq.docs.answer">
           La <a href="aide.html">page Référence GABC</a> liste tous les symboles
           de la palette avec leurs icônes, la structure d'un fichier
           <code>.gabc</code> et les liens vers la
@@ -179,7 +180,7 @@
 
       <details class="faq-item">
         <summary>Puis-je utiliser gabc-tools en ligne de commande ?</summary>
-        <div class="faq-body">
+        <div class="faq-body" data-i18n="faq.cli.answer">
           Oui — la version bureau fournit le CLI
           <code>gabc-tools</code> : nettoyage (<code>-C</code>), compilation
           (<code>-P</code>), génération TeX (<code>-T</code>), formatage des
@@ -202,5 +203,6 @@
   </p>
 </footer>
 
+<script>GABCI18n.apply();</script>
 </body>
 </html>
